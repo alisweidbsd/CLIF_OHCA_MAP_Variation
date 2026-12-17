@@ -9,7 +9,7 @@ with app.setup:
 
     from utils.clif_io import read_intermediate
     from utils.config import load_config
-    from utils.figures import burden_figure, forest_figure
+    from utils.figures import forest_figure
     from utils.outputs import fmt_count, published_tables, save_figure, synthetic_banner, update_manifest, write_tables
     from utils.survival import burden_table, cox_rows, landmark_frame, window_exposures
 
@@ -41,7 +41,7 @@ def _():
     These are associations, not causal effects: sicker patients get more vasopressor. Sites send
     07b; the coordinating center pools the HRs (`coordinating_center/pool_sites.py`).
 
-    **Survival by hypotension burden** (07d / 07e; "option B" of the original analysis, moved here from 05 in the kit):
+    **Survival by hypotension burden** (07d; "option B" of the original analysis, moved here from 05 in the kit):
     the 72 h MAP-model patients (alive and in hospital at 72 h, at least one MAP hour in 0–72 h);
     burden = % of the 72 hours with hourly MAP < 65 mmHg (hours without MAP count as not
     hypotensive). Survival to hospital discharge (any time, not only to day 30) per burden bin, with
@@ -57,7 +57,6 @@ def _():
     | `07b_cox_hazard_ratios.csv` | per landmark × exposure: patients, deaths, HR (95% CI), log HR and SE |
     | `07c_cox_forest.svg / .png` | forest plot drawn from 07b |
     | `07d_survival_by_hypotension_burden.csv` | survival to discharge per burden bin |
-    | `07e_hypotension_burden.svg / .png` | bar chart drawn from 07d |
     """)
     return
 
@@ -133,8 +132,6 @@ def _(burden, cfg, exclusions, hazard_ratios):
     }, public={"landmark_hours": cfg.landmark_hours}, context=published_tables(cfg, before="07"))
     _written += save_figure(cfg, forest_figure(tables["07b_cox_hazard_ratios"], cfg.cox_horizon_days,
                                                cfg.min_events_per_term), "07c_cox_forest")
-    _written += save_figure(cfg, burden_figure(tables["07d_survival_by_hypotension_burden"],
-                                               cfg.hypotension_threshold_mmhg), "07e_hypotension_burden")
     update_manifest(cfg, "07_cox_landmark", _written)
     _fitted = pd.to_numeric(tables["07b_cox_hazard_ratios"]["HR"], errors="coerce").notna().sum()
     print(f"07: landmark Cox models written ({_fitted} of {len(hazard_ratios)} fitted)")

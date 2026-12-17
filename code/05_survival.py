@@ -9,8 +9,7 @@ with app.setup:
 
     from utils.clif_io import read_intermediate, write_intermediate
     from utils.config import load_config
-    from utils.figures import flow_diagram, n_text, status_figure
-    from utils.outputs import fmt_count, published_tables, save_figure, synthetic_banner, update_manifest, write_tables
+    from utils.outputs import fmt_count, published_tables, synthetic_banner, update_manifest, write_tables
     from utils.survival import status_table, survival_data
 
 
@@ -25,7 +24,7 @@ def _():
     * **Survival time** = hours from time zero (ED arrival; 01d) to hospital discharge or death. Event =
       in-hospital death. Invalid times are dropped and counted (05a): missing, negative, or a recorded
       stay over `max_plausible_stay_days` (known issue #13).
-    * **Outcome status over time** (05b / 05c; *kit change 2026-12-12*, replaces the Kaplan-Meier table
+    * **Outcome status over time** (05b; *kit change 2026-12-12*, replaces the Kaplan-Meier table
       and curve): at 24 h and 72 h (the landmarks), day 7, day 14 and day 30 after time zero, how many
       patients have died in hospital, been discharged alive, or are still in hospital, with % and 95%
       CI. Death and discharge alive are competing events and nobody is censored before day 30, so these
@@ -42,7 +41,7 @@ def _():
     nobody dies between ED arrival and ICU admission. The landmark analyses (07, 09) start at 24 h or
     later and are not affected.
 
-    Survival by hypotension burden ("option B" of the original analysis) is in notebook 07 (07d / 07e): it uses the
+    Survival by hypotension burden ("option B" of the original analysis) is in notebook 07 (07d): it uses the
     same patients as the 72 h landmark MAP models, so the two are protected together.
 
     **Small cells.** The exclusion counts in 05a and every count of 05b are protected by complementary
@@ -57,10 +56,10 @@ def _():
     |---|---|
     | `05a_survival_exclusions.csv` | invalid survival times by reason |
     | `05b_outcome_status.csv` | died in hospital / discharged alive / still in hospital at 24 h, 72 h, day 7, 14 and 30: patients, %, 95% CI |
-    | `05c_outcome_status.svg / .png` | the %s of 05b with their CIs, drawn at those time points only |
     | `05f_analysis_subset_flow.csv` | cohort → MAP data → valid survival time |
-    | `05g_analysis_subset_flow.svg / .png` | flow diagram drawn from 05f |
     | `intermediate/survival.parquet` | survival time per patient (**local only**) |
+
+    This notebook writes no figures.
     """)
     return
 
@@ -82,7 +81,7 @@ def _(cfg):
     exclusions = pd.concat([
         pd.DataFrame({"Reason": ["Final analytic cohort"], "Patients": [len(cohort)]}),
         _excl,
-        pd.DataFrame({"Reason": ["Valid survival time (used in 05b, 05c, 05f, 05g and 07)"], "Patients": [len(surv)]}),
+        pd.DataFrame({"Reason": ["Valid survival time (used in 05b, 05f and 07)"], "Patients": [len(surv)]}),
     ], ignore_index=True)
     exclusions["Patients"] = exclusions["Patients"].map(fmt_count)
     return cohort, exclusions, hmap, surv
@@ -123,28 +122,9 @@ def _(cfg, exclusions, outcome_status, subset_flow):
 
 @app.cell
 def _(cfg, tables, written):
-    _figs = save_figure(cfg, status_figure(
-        tables["05b_outcome_status"], t0_label=cfg.time_zero_label,
-        footnote=(f"Patients with a valid survival time, by status after {cfg.time_zero_label} (time zero): died in "
-                  "hospital, discharged alive (competing events; nobody is censored before day "
-                  f"{cfg.cox_horizon_days}, so these are cumulative incidences), or still in hospital. At 24 h and 72 h: "
-                  "died / discharged before the hour; at the days: up to the end of that hour. Bars: 95% Wilson CI. "
-                  "Patients entered the cohort only if they reached the ICU, so nobody dies before ICU admission. "
-                  "A hidden value (—, small-cell rule) is not drawn.")),
-        "05c_outcome_status")
-    _f = tables["05f_analysis_subset_flow"]
-    _fig = flow_diagram(
-        [{"title": "Final analytic cohort", "detail": None, "n": n_text(_f.at[0, "Patients"])},
-         {"title": "MAP/NEE/survival analysis subset", "detail": "72 h MAP data + valid survival time",
-          "n": n_text(_f.at[3, "Patients"]), "final": True}],
-        [{"title": "Excluded", "detail": (f"No MAP in 0–72 h: {n_text(_f.at[1, 'Patients'])}\n"
-                                          f"Invalid survival time: {n_text(_f.at[2, 'Patients'])}"),
-          "n": ""}, None],
-        caption="— = hidden (small-cell rule: fewer than 11, or hidden so that a count under 11 cannot be worked out).")
-    _figs += save_figure(cfg, _fig, "05g_analysis_subset_flow")
-    update_manifest(cfg, "05_survival", written + _figs)
-    print(f"05: survival outputs written ({len(written)} tables, {len(_figs) // 2} figures)")
-    mo.image(str(_figs[1]))
+    update_manifest(cfg, "05_survival", written)
+    print(f"05: survival outputs written ({len(written)} tables)")
+    tables["05b_outcome_status"]
     return
 
 

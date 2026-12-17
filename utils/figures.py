@@ -38,7 +38,7 @@ def n_text(cell) -> str:
 
 
 # ----------------------------------------------------------------------------------------------
-# Flow diagrams (01c CONSORT, 05g subset to the survival analyses)
+# Flow diagram (01c CONSORT)
 # ----------------------------------------------------------------------------------------------
 
 def flow_diagram(main_steps: list[dict], excluded_steps: list[dict | None], caption: str = ""):
@@ -219,83 +219,8 @@ def disposition_figure(df: pd.DataFrame):
 
 
 # ----------------------------------------------------------------------------------------------
-# Curves (05c outcome status over time, 07e hypotension burden, 06d / 06e hourly MAP / NEE)
+# Curves (06d / 06e hourly MAP / NEE)
 # ----------------------------------------------------------------------------------------------
-
-STATUS_STYLES = {"Died in hospital": (theme.GREY, "--", "s"), "Discharged alive": (theme.BLACK, "-", "o"),
-                 "Still in hospital": (theme.BLACK, ":", "^")}
-
-
-def status_figure(table: pd.DataFrame, footnote: str = "", t0_label: str = "time zero"):
-    """05c: % of patients who died in hospital, were discharged alive or are still in hospital at each time point of
-    the protected 05b table, with 95% CIs. Drawn only at those time points (a line between them is a guide, not an
-    estimate), and a hidden value is not drawn."""
-    body = table[pd.to_numeric(table["Hours since time zero"], errors="coerce") > 0]
-    times = list(dict.fromkeys(body["Hours since time zero"].astype(int)))
-    labels = [str(body.loc[body["Hours since time zero"].astype(int) == t, "Time point"].iloc[0]).replace(
-        " (landmark)", "") for t in times]
-    x = np.arange(len(times))
-    fig, ax = plt.subplots(figsize=(7.5, 4.5))
-    handles = []
-    for k, (status, (colour, ls, marker)) in enumerate(STATUS_STYLES.items()):
-        rows = body[body["Status"] == status].set_index(body.loc[body["Status"] == status, "Hours since time zero"]
-                                                        .astype(int)).reindex(times)
-        p, lo, hi = (pd.to_numeric(rows[c], errors="coerce").to_numpy(float) for c in
-                     ("%", "95% CI low (%)", "95% CI high (%)"))
-        xs = x + (k - 1) * 0.08                       # small offsets so the intervals do not overlap
-        ax.plot(xs, p, color=colour, linestyle=ls, linewidth=1.2, marker=marker, markersize=5,
-                markerfacecolor=colour if status != "Still in hospital" else "white", clip_on=False, zorder=3)
-        ok = ~np.isnan(p)
-        ax.errorbar(xs[ok], p[ok], yerr=[p[ok] - lo[ok], hi[ok] - p[ok]], fmt="none", ecolor=colour, elinewidth=0.9,
-                    capsize=2.5, clip_on=False)
-        handles.append(Line2D([0], [0], color=colour, linestyle=ls, marker=marker, label=status,
-                              markerfacecolor=colour if status != "Still in hospital" else "white"))
-    ax.set_xticks(x, labels, fontsize=8.5)
-    ax.set_xlabel(f"Time since {t0_label}", fontsize=9)
-    ax.set_ylabel("% of patients (95% CI)", fontsize=9)
-    ax.set_ylim(0, 100)
-    ax.set_xlim(-0.4, len(times) - 0.6)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(handles=handles, frameon=False, fontsize=8, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.08))
-    if footnote:
-        ax.text(0, -0.16, _wrap(footnote, 110), transform=ax.transAxes, ha="left", va="top", fontsize=7, style="italic")
-    plt.tight_layout()
-    return fig
-
-
-def burden_figure(table: pd.DataFrame, threshold: float = 65):
-    """Survival to discharge by hypotension-burden bin, from the protected 07d table."""
-    lab_col = table.columns[0]
-    p = pd.to_numeric(table["Survival (%)" if "Survival (%)" in table else "Survival to discharge (%)"],
-                      errors="coerce") / 100
-    lo = pd.to_numeric(table["95% CI low (%)"], errors="coerce") / 100
-    hi = pd.to_numeric(table["95% CI high (%)"], errors="coerce") / 100
-    shown = p.notna().to_numpy()
-    x = np.arange(len(table))
-    fig, ax = plt.subplots(figsize=(6, 4.5))
-    err = np.vstack([(p - lo)[shown].to_numpy(float), (hi - p)[shown].to_numpy(float)])   # arrays, not Series
-    ax.bar(x[shown], p[shown].to_numpy(float), color=theme.LIGHT_GREY, edgecolor="black", linewidth=0.9, width=0.6,
-           yerr=err, capsize=3, error_kw={"elinewidth": 0.9, "ecolor": "black"})
-    for xi, n, ok, top in zip(x, table["Patients"].astype(str), shown, hi.fillna(0)):
-        if ok:
-            ax.text(xi, top + 0.03, f"n={n}", ha="center", va="bottom", fontsize=7.5, color="#606060")
-        elif n == "0":
-            ax.text(xi, 0.03, "n=0", ha="center", va="bottom", fontsize=7.5, color="#606060")
-        else:
-            ax.text(xi, 0.03, f"n={n}\n(survival\nnot shown)", ha="center", va="bottom", fontsize=7.5, color="#606060")
-    ax.set_xticks(x)
-    ax.set_xticklabels(table[lab_col], fontsize=9)
-    ax.set_xlabel(f"% of hours with MAP < {threshold:g} mmHg (first 72 h after time zero)", fontsize=9)
-    ax.set_ylabel("Survival to discharge (proportion)", fontsize=9)
-    ax.set_ylim(0, 1.05)
-    ax.spines[["top", "right"]].set_visible(False)
-    note = ("Patients alive and in hospital 72 h after time zero with at least one MAP value in 0–72 h "
-            "(the 72 h landmark MAP-model patients); survival to hospital discharge. Bars: 95% Wilson CI. A bar is "
-            "shown only when its bin has at least 11 survivors and 11 deaths; — = hidden (small-cell rule).")
-    ax.text(0, -0.17, _wrap(note, 100), transform=ax.transAxes, ha="left", va="top", fontsize=7, style="italic")
-    plt.tight_layout()
-    return fig
-
 
 def trajectory_figure(df: pd.DataFrame, ylabel: str, footnote: str, threshold: float | None = None,
                       legend_loc: str = "best", t0_label: str = "time zero",
@@ -386,8 +311,8 @@ def forest_figure(cox: pd.DataFrame, horizon_days: int = 30, min_events_per_term
 
 
 # ----------------------------------------------------------------------------------------------
-# Notebook 09: hemodynamic course (09b), early-to-late patterns (09d), two-window Cox forest plots
-# (09f, 09i) and cumulative incidence of death (09h). Each drawn from its PROTECTED table.
+# Notebook 09: two-window Cox forest plots (09f, 09i) and cumulative incidence of death (09h). Each
+# drawn from its PROTECTED table.
 # ----------------------------------------------------------------------------------------------
 
 def _num(s):
@@ -395,77 +320,12 @@ def _num(s):
 
 
 def _course_style(group: str):
-    """(color, line style, marker) of a 09a / 09j group: early deaths, deaths by day 30, alive."""
+    """(color, line style, marker) of an outcome group (09m): early deaths, deaths by day 30, alive."""
     if "before 72" in group:
         return "#5A5A5A", ":", "^"
     if group.startswith("Died"):
         return theme.NONSURVIVOR_COLOR, "--", "s"
     return theme.SURVIVOR_COLOR, "-", "o"
-
-
-def course_figure(t: pd.DataFrame, footnote: str = "", t0_label: str = "time zero"):
-    """Two panels (hypotension burden, mean NEE): median and IQR per block and outcome group (09a, 09j)."""
-    measures = list(dict.fromkeys(t["Measure"]))
-    blocks = list(dict.fromkeys(t["Hours after time zero"]))
-    groups = list(dict.fromkeys(t["Group"]))
-    fig, axes = plt.subplots(1, len(measures), figsize=(9.5, 4.2))
-    for ax, measure, letter in zip(np.atleast_1d(axes), measures, "AB"):
-        d = t[t["Measure"] == measure]
-        for gi, group in enumerate(groups):
-            color, ls, marker = _course_style(group)
-            g = d[d["Group"] == group].set_index("Hours after time zero").reindex(blocks)
-            x = np.arange(len(blocks)) + (gi - (len(groups) - 1) / 2) * 0.12
-            med, q1, q3 = _num(g["Median"]), _num(g["Q1"]), _num(g["Q3"])
-            ok = med.notna().to_numpy()
-            ax.errorbar(x[ok], med[ok], yerr=np.vstack([(med - q1)[ok].to_numpy(float), (q3 - med)[ok].to_numpy(float)]),
-                        color=color, linestyle=ls, marker=marker, markersize=5, capsize=3, linewidth=1.2,
-                        elinewidth=0.9, label=group)
-        ax.set_xticks(range(len(blocks)))
-        ax.set_xticklabels(blocks)
-        ax.set_xlabel(f"Hours after {t0_label}", fontsize=9)
-        ax.set_ylabel(_wrap(measure, 40), fontsize=9)
-        ax.set_title(f"{letter}", loc="left", fontsize=10, fontweight="bold")
-        ax.set_ylim(0, ax.get_ylim()[1] * (1 + 0.13 * len(groups)))   # headroom: the legend never covers a bar
-        ax.spines[["top", "right"]].set_visible(False)
-    np.atleast_1d(axes)[0].legend(frameon=False, fontsize=8, loc="upper left")
-    if footnote:
-        fig.text(0.01, -0.02, _wrap(footnote, 150), ha="left", va="top", fontsize=7, style="italic")
-    plt.tight_layout()
-    return fig
-
-
-def transition_figure(t: pd.DataFrame, footnote: str = ""):
-    """Two 2 x 2 heatmaps (09c): hypotension burden and vasopressor exposure, first 24 h (rows) by
-    hours 24-72 (columns); each cell: pattern, % of patients and n (— = hidden)."""
-    panels = [p for p in dict.fromkeys(t["Panel"])]
-    fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.3))
-    for ax, panel, letter in zip(np.atleast_1d(axes), panels, "AB"):
-        d = t[(t["Panel"] == panel) & (t["Hours 0–24"].fillna("") != "")]
-        rows = list(dict.fromkeys(d["Hours 0–24"]))
-        cols = list(dict.fromkeys(d["Hours 24–72"]))
-        total = t[(t["Panel"] == panel) & (t["Hours 0–24"].fillna("") == "")]
-        grid = np.full((len(rows), len(cols)), np.nan)
-        for _, r in d.iterrows():
-            grid[rows.index(r["Hours 0–24"]), cols.index(r["Hours 24–72"])] = _num(pd.Series([r["%"]]))[0]
-        ax.imshow(np.nan_to_num(grid, nan=0), cmap="Greys", vmin=0, vmax=100, aspect="equal")
-        for _, r in d.iterrows():
-            i, j = rows.index(r["Hours 0–24"]), cols.index(r["Hours 24–72"])
-            pct = _num(pd.Series([r["%"]]))[0]
-            txt = f"{r['Pattern']}\n" + (f"{pct:.1f}%" if pd.notna(pct) else HIDDEN) + f"\n{n_text(r['Patients'])}"
-            ax.text(j, i, txt, ha="center", va="center", fontsize=8,
-                    color=theme.WHITE if pd.notna(pct) and pct > 55 else theme.BLACK)
-        ax.set_xticks(range(len(cols)))
-        ax.set_xticklabels(cols, fontsize=8)
-        ax.set_yticks(range(len(rows)))
-        ax.set_yticklabels(rows, fontsize=8, rotation=90, va="center")
-        ax.set_xlabel("Hours 24–72", fontsize=9)
-        ax.set_ylabel("Hours 0–24", fontsize=9)
-        n_tot = total["Patients"].iloc[0] if len(total) else ""
-        ax.set_title(f"{letter}  {panel} ({n_text(n_tot)})", loc="left", fontsize=10, fontweight="bold")
-    if footnote:
-        fig.text(0.01, -0.02, _wrap(footnote, 150), ha="left", va="top", fontsize=7, style="italic")
-    plt.tight_layout()
-    return fig
 
 
 def two_window_forest(cox: pd.DataFrame, title: str, footnote: str = ""):
@@ -630,7 +490,7 @@ def burden_vaso_figure(t: pd.DataFrame, footnote: str = "", t0_label: str = "tim
     (B) % receiving a vasopressor at each checkpoint with its Wilson 95% CI, by outcome group."""
     groups = list(dict.fromkeys(t["Group"]))
     fig, (ax_a, ax_b) = plt.subplots(1, 2, figsize=(10, 4.6))
-    handles = []
+    handles, drawn = [], {"A": 0, "B": 0}
     for gi, g in enumerate(groups):
         color, ls, marker = _course_style(g)
         off = (gi - (len(groups) - 1) / 2) * 0.10          # small offsets so the intervals do not overlap
@@ -639,12 +499,18 @@ def burden_vaso_figure(t: pd.DataFrame, footnote: str = "", t0_label: str = "tim
             est, lo, hi = (_num(d[c]).to_numpy(float) for c in ("Estimate (%)", "95% CI low (%)", "95% CI high (%)"))
             x = np.arange(len(d)) + off
             ok = ~np.isnan(est) & ~np.isnan(lo) & ~np.isnan(hi)
+            drawn[panel] += int(ok.sum())
             if ok.any():
                 ax.errorbar(x[ok], est[ok], yerr=[est[ok] - lo[ok], hi[ok] - est[ok]], color=color, linestyle=ls,
                             marker=marker, markersize=5, capsize=3, linewidth=1.2, elinewidth=0.9)
         sizes = t.loc[t["Group"] == g, "Patients in group"].astype(str).str.strip()
         n = sizes.iloc[0] if len(sizes) and sizes.nunique() == 1 and sizes.iloc[0] not in ("", "nan") else HIDDEN
         handles.append(Line2D([0], [0], color=color, linestyle=ls, marker=marker, label=f"{g} (n = {n})"))
+    for ax, panel in ((ax_a, "A"), (ax_b, "B")):
+        if not drawn[panel]:          # every value of the panel hidden: say so rather than leave empty axes
+            ax.text(0.5, 0.5, "No value shown at this site:\nevery value of this panel is hidden\n"
+                              "by the small-cell rule (see table 09l)", transform=ax.transAxes, ha="center",
+                    va="center", fontsize=8.5, style="italic", color=theme.GREY)
     blocks = list(dict.fromkeys(t.loc[t["Panel"] == "A", "Hours after time zero"]))
     checkpoints = list(dict.fromkeys(t.loc[t["Panel"] == "B", "Hours after time zero"]))
     ax_a.set_xticks(range(len(blocks)), blocks)

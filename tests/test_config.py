@@ -52,8 +52,8 @@ def test_parts_write_to_their_own_subfolders(make_cfg, tmp_path):
 
 
 @pytest.mark.parametrize("bad", [
-    {"site_name": "sitea"}, {"site_name": "SITE A"}, {"cohort_mode": "icd"}, {"window_hours": 48},
-    {"landmark_hours": [0, 72]}, {"landmark_hours": [96]}, {"site_name": "SITE"},
+    {"site_name": "SITE A"}, {"site_name": "SITE_A"}, {"site_name": "Site-A"}, {"cohort_mode": "icd"},
+    {"window_hours": 48}, {"landmark_hours": [0, 72]}, {"landmark_hours": [96]}, {"site_name": "SITE"},
     {"nee_max_carry_forward_h": -1}, {"map_range_mmhg": [70, 180]}, {"map_exclude_name_regex": "("},
     {"cox_horizon_days": 2}, {"timezone": "Mars/Base"},
     {"severity_lookback_h": -1}, {"severity_lookback_h": 30}, {"burden_pattern_threshold_pct": 120},
@@ -129,5 +129,24 @@ def test_config_errors_name_the_file_and_the_fix(tmp_path):   # buddy test 2026-
 
 
 def test_the_template_placeholder_site_name_is_refused(tmp_path):   # buddy test 2026-12-12
-    with pytest.raises(ValueError, match="placeholder"):
-        load_config(_write(tmp_path, json.dumps(_template(tmp_path, site_name="SITE"))))
+    for placeholder in ("SITE", "site", "Site"):
+        with pytest.raises(ValueError, match="placeholder"):
+            load_config(_write(tmp_path, json.dumps(_template(tmp_path, site_name=placeholder))))
+
+
+@pytest.mark.parametrize("name", ["SITEA", "sitea", "SiteA", "hosp2", "H2"])
+def test_a_site_name_may_use_any_letter_case(tmp_path, name):
+    assert load_config(_write(tmp_path, json.dumps(_template(tmp_path, site_name=name)))).site_name == name
+
+
+def test_the_audit_and_pooling_read_files_of_a_site_name_in_any_case():
+    import importlib.util
+
+    from utils import pooling
+    spec = importlib.util.spec_from_file_location("d2", PROJECT_ROOT / "code" / "D2_disclosure_audit.py")
+    d2 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(d2)
+    for name in ("SITEA_01b_cohort_funnel.csv", "siteA_01b_cohort_funnel.csv", "hosp2_D1c_pressor_records_by_unit.csv"):
+        prefix = name.split("_")[0]
+        assert d2._CODE.match(name) and d2._PREFIX.match(name).group(1) == prefix
+        assert pooling.CODE.match(name)["prefix"] == prefix

@@ -238,6 +238,24 @@ def test_burden_vaso_figure_draws_hidden_cells_as_gaps():
     plt.close(fig)
 
 
+def test_burden_vaso_figure_explains_a_panel_whose_values_are_all_hidden(tmp_path):
+    from utils.figures import burden_vaso_figure
+    t = _09l({DIED: 60, ALIVE: 240}, {DIED: [45, 45, 45], ALIVE: [225, 225, 225]},
+             {DIED: [30, 30, 30], ALIVE: [100, 100, 100]})
+    b = t["Panel"] == "B"                         # e.g. both group sizes hidden: every panel-B % goes with them
+    cols = ["Patients in group", "Patients receiving a vasopressor", "Estimate (%)", "95% CI low (%)", "95% CI high (%)"]
+    t[cols] = t[cols].astype(object)
+    t.loc[b, cols] = "—"
+    fig = burden_vaso_figure(t, footnote="f", t0_label="ED arrival", threshold=65)
+    ax_a, ax_b = fig.axes
+    note = "No value shown at this site"
+    assert any(note in x.get_text() for x in ax_b.texts) and not any(note in x.get_text() for x in ax_a.texts)
+    svg = tmp_path / "X_09m_burden_and_vasopressors_by_outcome.svg"
+    fig.savefig(svg)
+    plt.close(fig)
+    assert _d2().figure_counts(svg) == []              # the note is not read as a count
+
+
 @pytest.mark.parametrize("code", ["09l", "09m", "09n", "09o"])
 def test_09_writes_and_documents_the_new_outputs(code):
     nb = (PROJECT_ROOT / "code" / "09_hemodynamic_course.py").read_text(encoding="utf-8")

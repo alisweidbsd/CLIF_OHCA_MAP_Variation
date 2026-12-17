@@ -92,6 +92,7 @@ from utils.tables import NON_REFERENCE_LEVELS, REFERENCE_LABEL
 
 KEEP, MAIN = 9, 3
 LAST_LM = 4      # counts of the last landmark (72 h: the cohort of 07d and notebook 09): hidden after the 24 h ones
+FIGURE_09M = 8   # 09l's cells (figure 09m): pinned too (_pin), shown again first when the clean-up allows it
 CIF_KEYS = {"Died in hospital": "died", "Discharged alive": "disch", "Still in hospital": "still"}   # 05b statuses
 CIF_PCT_COLS = ["%", "95% CI low (%)", "95% CI high (%)"]
 PERSON_TABLES = ("hospitalization", "patient")   # tables with one row per encounter / patient
@@ -1227,6 +1228,12 @@ def _map_block(g, pub, group: str, block):
     return S(key)
 
 
+def _pin(g: Grid, cell) -> None:
+    """Figure 09m first: hide this cell only when no other cell on the derivation can be hidden instead."""
+    if cell is not None and g.cells[cell].where is not None:
+        g.cells[cell].pinned = True
+
+
 def _spec_09l(g, pub):
     """09l (2026-12-14): hypotension burden per interval (panel A) and vasopressor running at 24 / 48 / 72 h
     (panel B) in the 72 h cohort's two outcome groups (09a's). Group sizes = 07b's 72 h deaths and survivors.
@@ -1237,7 +1244,10 @@ def _spec_09l(g, pub):
     so they go with it and with the group size. Running at 24 or 48 h = NEE > 0 in an hour of 0-72 h and of 24-72 h
     (07b's / 09c's exposed; and 08a's patients with a vasopressor in 0-72 h of the same outcome: in-hospital deaths
     for the deaths by day 30 and the survivors' late deaths, discharged alive for the others); at 72 h the hour lies
-    outside both windows (no link)."""
+    outside both windows (no link).
+    Figure 09m first: the group sizes, panel A's means and panel B's counts are pinned (_pin), so when one of their
+    derivations must be broken, the engine hides cells of notebook 09's other tables (e.g. 09c's patterns) and hides
+    a 09l cell only when nothing else can. Tables of earlier notebooks are already written and cannot change."""
     from utils.course import BLOCKS, CHECKPOINTS, EARLY, LANDMARK_H, LATE, hours
 
     name, t = g.table("09l")
@@ -1254,17 +1264,20 @@ def _spec_09l(g, pub):
         gk = "died" if label.startswith("Died") else "alive" if label.startswith("No in-hospital death") else None
         if gk is None:
             continue
-        n_grp = g.count(name, i, "Patients in group", priority=MAIN, nan="none")
+        n_grp = g.count(name, i, "Patients in group", priority=FIGURE_09M, nan="none")
         g.same(n_grp, group_cell[gk])
+        _pin(g, n_grp)
         hl, panel = _text(t, "Hours after time zero")[i], _text(t, "Panel")[i]
         if panel == "A" and hl in blocks:
             key = _map_block(g, pub, gk, blocks[hl])
             if "Patients with a MAP value" in t.columns:      # older kit only
                 g.same(g.count(name, i, "Patients with a MAP value", nan="none"), key)
-            med = g.median(name, i, "Estimate (%)", key, dash_min=0)
+            med = g.median(name, i, "Estimate (%)", key, dash_min=0, priority=FIGURE_09M)
+            _pin(g, med)
             _link(g, med, name, i, pct_cols[1:])
         elif panel == "B" and hl in cps:
-            k = g.count(name, i, "Patients receiving a vasopressor", nan="none")
+            k = g.count(name, i, "Patients receiving a vasopressor", priority=FIGURE_09M, nan="none")
+            _pin(g, k)
             g.complement(n_grp, k)
             g.percent_of(k, n_grp, pct_cell=(name, i, "Estimate (%)"))
             _link(g, k, name, i, pct_cols)
