@@ -1,0 +1,43 @@
+[project]
+name = "clif-ohca-vasopressor"
+version = "0.1.0"
+description = "OHCA: MAP and vasopressor (NEE) in the first 72 h of ICU care and survival - CLIF 2.1 site kit"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "clifpy>=2.1.0",
+    "duckdb>=2.0.0",
+    "lifelines>=0.30.3",
+    "marimo>=0.25.2",
+    "matplotlib>=3.10",
+    "numpy>=2.0",
+    "pandas>=2.3.3",
+    "pyarrow>=26.0.0",
+    "scipy>=1.18.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+# `utils/` is installed into the project environment (editable), so every
+# notebook in code/ and every test can simply `import utils`.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["utils"]
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# clifpy's own import-time self-check uses a deprecated polars argument (not this kit's code)
+filterwarnings = ["ignore:the `streaming` parameter was deprecated:DeprecationWarning"]
+
+# marimo: when a file in utils/ changes, reload it and mark affected cells as stale
+# (instead of keeping the old version in memory until the kernel restarts).
+[tool.marimo.runtime]
+auto_reload = "lazy"
