@@ -50,7 +50,7 @@ observations only: no patient-level values, IDs or dates in this file.
       01e–01g, 04a, 05b, 06a–06c, 07a, 07d, 08a, 08b, 08d, 09a, 09c, 09g, 09j)
 - [ ] 01b: step 2 is split by reason (no arrest code; flagged not present on admission; no usable flag; no ED
       visit), and the sum of each step's exclusions matches the step above
-- [ ] 05b / 05c: died in hospital, discharged alive and still in hospital add up to the time-zero row at each
+- [ ] 05b: died in hospital, discharged alive and still in hospital add up to the time-zero row at each
       time point (or the hidden cells could make them)
 - [ ] The numbers look plausible (cohort size, mortality, % with any vasopressor, MAP range): comments below
 - [ ] D1a: every excluded `vital_name` is clearly not blood pressure; no non-BP name was kept

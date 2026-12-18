@@ -269,14 +269,15 @@ def _build(raw: dict) -> StudyConfig:
 
 def _check(cfg: StudyConfig) -> None:
     """Fail early with a clear message rather than deep inside a notebook."""
-    if cfg.site_name in PLACEHOLDER_SITE_NAMES and cfg.cohort_mode != "synthetic_standin":
+    if cfg.site_name.upper() in PLACEHOLDER_SITE_NAMES and cfg.cohort_mode != "synthetic_standin":
         raise ValueError(f"site_name is still the template's placeholder {cfg.site_name!r}: set your site's own code "
-                         "(capital letters and digits, e.g. 'SITEA'). The coordinating center tells sites apart by it.")
-    if not re.fullmatch(r"[A-Z0-9]+", cfg.site_name):
-        # The audit (D2) and the coordinating center find shared files by this prefix:
-        # <SITE>_<code>_..., so it must be capital letters and digits only.
-        raise ValueError(f"site_name must be capital letters and digits only (e.g. 'SITEA', 'HOSP2'), "
-                         f"got {cfg.site_name!r}.")
+                         "(letters in any case and digits, e.g. 'SITEA', 'SiteA' or 'hosp2'). The coordinating "
+                         "center tells sites apart by it.")
+    if not re.fullmatch(r"[A-Za-z0-9]+", cfg.site_name):
+        # The audit (D2) and the coordinating center find shared files by this prefix: <SITE>_<code>_..., so it
+        # holds letters (any case) and digits only: an underscore would split it, a space or symbol breaks file names.
+        raise ValueError(f"site_name must be letters (any case) and digits only, with no spaces, underscores or "
+                         f"other symbols (e.g. 'SITEA', 'SiteA', 'hosp2'), got {cfg.site_name!r}.")
     if cfg.cohort_mode not in COHORT_MODES:
         raise ValueError(f"cohort_mode must be one of {COHORT_MODES}, got {cfg.cohort_mode!r}.")
     if not cfg.data_directory.is_dir():

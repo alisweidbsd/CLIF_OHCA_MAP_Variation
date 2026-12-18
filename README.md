@@ -21,13 +21,13 @@ death:
    facility or other, hospice): GCS, SOFA on arrival and 24 h later, lab values, MAP and NEE, with
    the missingness of every value (08);
 6. the **hemodynamic course** (09): burden and NEE in hours 0–24, 24–48 and 48–72, for all patients
-   until discharge or death (died before 72 h, died 72 h to day 30, alive; Figure 1, all patients) and
-   for patients alive at 72 h by subsequent death (Figure 1, 72 h landmark); early-to-late patterns
-   (Figure 2), **two-window Cox models** with the early (0–24 h) and later (24–72 h) exposure in one
-   model (Figure 3, the main inferential result, with a prior-hypertension subgroup), cumulative
-   incidence of death by pattern (Figure 4), the mean hypotension burden per block and the share of
-   patients receiving a vasopressor at 24, 48 and 72 h by subsequent death (Figure 5), and the landmark
-   Cox models of 07 adjusted for illness severity (Figure 6).
+   until discharge or death (died before 72 h, died 72 h to day 30, alive) and for patients alive at
+   72 h by subsequent death; early-to-late patterns; **two-window Cox models** with the early
+   (0–24 h) and later (24–72 h) exposure in one model (Figure 1, the main inferential result, with a
+   prior-hypertension subgroup), cumulative incidence of death by pattern (Figure 2), the mean
+   hypotension burden per block and the share of patients receiving a vasopressor at 24, 48 and 72 h
+   by subsequent death (Figure 3), and the landmark Cox models of 07 adjusted for illness severity
+   (Figure 4).
 
 ## Cohort
 
@@ -162,11 +162,11 @@ the final audit, so run `uv run python run_all.py` again before sharing.
 | `02_comorbidities` | Charlson score (Quan 2005) and six comorbidity flags, present on admission <!-- citation year, not a count --> | (intermediate only) |
 | `03_map_nee` | hourly MAP and NEE, hours 0–71 after time zero | 03a extraction counts |
 | `04_table1` | Table 1 by survival to discharge | 04a table, 04b figure |
-| `05_survival` | survival exclusions, outcome status over time (to day 30), analysis-subset flow | 05a, 05b, 05f tables; 05c, 05g figures |
+| `05_survival` | survival exclusions, outcome status over time (to day 30), analysis-subset flow | 05a, 05b, 05f tables |
 | `06_hourly_summaries` | hourly MAP / NEE by survival, discharge disposition | 06a–06c tables; 06d–06f figures |
-| `07_cox_landmark` | landmark Cox models (24 h, 72 h); survival by hypotension burden (72 h landmark patients) | 07a exclusions, 07b hazard ratios, 07c forest plot, 07d burden table, 07e burden figure |
+| `07_cox_landmark` | landmark Cox models (24 h, 72 h); survival by hypotension burden (72 h landmark patients) | 07a exclusions, 07b hazard ratios, 07c forest plot, 07d burden table |
 | `08_severity_characteristics` | labs, GCS, ventilation and SOFA (clifpy) on day 1 and day 2; characteristics by outcome and disposition; missingness; the arrival rows by the arrest code's present-on-admission flag | 08a characteristics, 08b missingness, 08c lab units, 08d by present-on-admission flag |
-| `09_hemodynamic_course` | patients alive at 72 h: course by block, early-to-late patterns, two-window Cox models with sensitivity analyses and a prior-hypertension subgroup, cumulative incidence; all patients: course by block; burden and vasopressor use by outcome; the landmark models of 07 adjusted for illness severity | 09a / 09b Figure 1, 09c / 09d Figure 2, 09e / 09f Figure 3, 09g / 09h Figure 4, 09i sensitivity forest, 09j / 09k Figure 1 for all patients, 09l / 09m Figure 5, 09n / 09o Figure 6 |
+| `09_hemodynamic_course` | patients alive at 72 h: course by block, early-to-late patterns, two-window Cox models with sensitivity analyses and a prior-hypertension subgroup, cumulative incidence; all patients: course by block; burden and vasopressor use by outcome; the landmark models of 07 adjusted for illness severity | 09a course table, 09c patterns table, 09e / 09f Figure 1, 09g / 09h Figure 2, 09i sensitivity forest, 09j course table for all patients, 09l / 09m Figure 3, 09n / 09o Figure 4 |
 | `D1_data_quality_checks` | how the MAP / NEE rules behave on this site's data | D1a–D1f |
 | `D2_disclosure_audit` | re-reads every shared CSV and SVG for counts of 1–10 | (prints only) |
 
@@ -211,7 +211,7 @@ outputs of 08 and 09 go to the same part folder as 00–07 (`00-07_main_study/`)
   without MAP count as not hypotensive.
 - **Survival time.** Time zero to discharge or death. Invalid times (missing, negative, or over
   365 days) are dropped and counted (05a).
-- **Outcome status (05b / 05c).** At 24 h, 72 h and days 7, 14 and 30: % died in hospital, discharged
+- **Outcome status (05b).** At 24 h, 72 h and days 7, 14 and 30: % died in hospital, discharged
   alive and still in hospital, with Wilson 95% CIs. Nobody is censored before day 30: patients
   discharged alive stay in the denominator (a Kaplan-Meier curve censored at discharge would overstate
   in-hospital mortality).
@@ -260,7 +260,7 @@ outputs of 08 and 09 go to the same part folder as 00–07 (`00-07_main_study/`)
     with the main adjustment; the Note gives the likelihood-ratio interaction p (both windows ×
     prior hypertension, in the whole landmark cohort). Both subgroups are reported only when each has
     11 or more patients and the interaction model converges.
-- **All-patients course (09j / 09k).** Every patient with a valid survival time, by outcome: died
+- **All-patients course (09j).** Every patient with a valid survival time, by outcome: died
   before 72 h, died 72 h to day 30, alive (discharged alive, or still in hospital at day 30). Burden
   and mean NEE per block count only the hours the patient was in hospital. Descriptive only:
   patients who die early contribute only their early blocks, so the groups are not compared by a model.
@@ -432,7 +432,7 @@ uv run python make_share_bundle.py
 | uv: `VIRTUAL_ENV=… does not match the project environment` | harmless: uv uses the kit's own `.venv`. Run `deactivate` first to silence it; do not add `--active` |
 | `cd: no such file or directory` with a `~` in the path | write `$HOME` instead of `~` inside quotes (Quick start, step 0) |
 | `Required CLIF tables/columns missing` | `data_directory` must be the folder that directly holds `clif_<table>.parquet` |
-| `site_name must be capital letters and digits only` | e.g. `SITEA`, `HOSP2` |
+| `site_name must be letters (any case) and digits only` | letters and digits only, no spaces, underscores or other symbols: e.g. `SITEA`, `SiteA`, `hosp2` |
 | `<file>.parquet not found ... run that notebook first` | run the notebooks in order (`run_all.py`) |
 | `Refusing to write ...: a count of 1-10 is shown` | a bug: report the table name only (do not edit the table by hand) |
 | `Refusing to write ...: identifier column(s)` | a bug: report the table name only |

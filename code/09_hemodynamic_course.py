@@ -12,8 +12,7 @@ with app.setup:
     from utils.characteristics import window_summary
     from utils.clif_io import read_intermediate
     from utils.config import load_config
-    from utils.figures import (burden_vaso_figure, cif_figure, course_figure, severity_forest, transition_figure,
-                               two_window_forest)
+    from utils.figures import burden_vaso_figure, cif_figure, severity_forest, two_window_forest
     from utils.hemodynamics import hourly_nee
     from utils.outputs import fmt_count, published_tables, save_figure, synthetic_banner, update_manifest, write_tables
     from utils.survival import BASE_COVARIATES as LM_BASE_COVARIATES
@@ -34,7 +33,7 @@ def _():
     cannot create an apparent improvement over time. **Outcome:** in-hospital death from 72 h to day 30
     after time zero ("subsequent death").
 
-    **All patients** (09j / 09k, user decision 2026-12-11): Figure 1 again for every patient with a valid
+    **All patients** (09j, user decision 2026-12-11): 09a's course again for every patient with a valid
     survival time, in three groups: died before 72 h, died 72 h to day 30, alive at day 30 or discharged
     alive. Each block counts the patients in hospital during it (a patient who died at 30 h counts in
     0–24 h and, for its 6 in-hospital hours, in 24–48 h). Descriptive only: it shows the early deaths
@@ -48,12 +47,12 @@ def _():
 
     | Output | What it answers |
     |---|---|
-    | `09a` / `09b` hemodynamic course | median [IQR] burden and NEE per block, by subsequent death: less improvement in those who die? |
-    | `09c` / `09d` early-to-late patterns | how common are improvement, worsening and continued exposure (higher burden = more than `burden_pattern_threshold_pct`, 10%, of observed hours; a descriptive cut-off fixed before the multicenter analysis) |
+    | `09a` hemodynamic course | median [IQR] burden and NEE per block, by subsequent death: less improvement in those who die? |
+    | `09c` early-to-late patterns | how common are improvement, worsening and continued exposure (higher burden = more than `burden_pattern_threshold_pct`, 10%, of observed hours; a descriptive cut-off fixed before the multicenter analysis) |
     | `09e` / `09f` two-window Cox models (main inferential result) | HR of early and later exposure entered together; hypotension model per 10 percentage points (adjusted for the clinical covariates and MAP coverage 0–72 h), vasopressor model per 0.1 mcg/kg/min (clinical covariates) |
     | `09e` / `09i` sensitivity analyses and diagnostics | base adjustment; MAP < 75 / 85 mmHg; hospice = death; rates carried forward at most 12 h; day-2 SOFA added; prior hypertension yes / no (subgroups, interaction p in the Note); proportional-hazards and non-linearity tests of the main models |
     | `09g` / `09h` cumulative incidence | subsequent death by hypotension pattern, day 3 to 30, discharge alive as a competing event (Aalen–Johansen) |
-    | `09j` / `09k` hemodynamic course, all patients | Figure 1 for every patient: died before 72 h / died 72 h to day 30 / alive |
+    | `09j` hemodynamic course, all patients | 09a for every patient: died before 72 h / died 72 h to day 30 / alive |
     | `09l` / `09m` burden and vasopressor use by outcome (added 2026-12-14) | the 72 h cohort by subsequent death: A, mean hypotension burden per interval (0–24, 24–48, 48–72 h; 95% CI from a patient bootstrap); B, % receiving a vasopressor at exactly 24, 48 and 72 h (95% Wilson CI) |
     | `09n` / `09o` severity-adjusted landmark Cox models (added 2026-12-14) | 07b's landmark models (24 h and 72 h, one exposure each) with non-cardiovascular SOFA and first lactate on day 1 added; complete cases; exploratory |
 
@@ -66,11 +65,10 @@ def _():
     **Inputs.** `intermediate/cohort, time_zero, comorbidities, severity, hourly_map, hourly_nee,
     pressor_events, survival .parquet`.
 
-    **Outputs.** `09a_hemodynamic_course.csv`, `09b_hemodynamic_course.svg/.png`,
-    `09c_burden_transitions.csv`, `09d_burden_transitions.svg/.png`, `09e_two_window_cox.csv`,
+    **Outputs.** `09a_hemodynamic_course.csv`, `09c_burden_transitions.csv`, `09e_two_window_cox.csv`,
     `09f_two_window_forest.svg/.png`, `09g_cumulative_incidence.csv`, `09h_cumulative_incidence.svg/.png`,
     `09i_two_window_sensitivity.svg/.png`, `09j_hemodynamic_course_all_patients.csv`,
-    `09k_hemodynamic_course_all_patients.svg/.png`, `09l_burden_and_vasopressors_by_outcome.csv`,
+    `09l_burden_and_vasopressors_by_outcome.csv`,
     `09m_burden_and_vasopressors_by_outcome.svg/.png`, `09n_cox_hazard_ratios_severity_adjusted.csv`,
     `09o_cox_forest_severity_adjusted.svg/.png`.
     """)
@@ -302,24 +300,8 @@ def _(cfg, context, tables, thr, written):
     _tz = cfg.time_zero_label
     _cohort = (f"Patients alive and in hospital 72 h after {_tz} (time zero); subsequent death = in-hospital "
                f"death from 72 h to day {cfg.cox_horizon_days}.")
-    _figs = save_figure(cfg, course_figure(_t["09a_hemodynamic_course"], t0_label=_tz, footnote=(
-        _cohort + f" A: % of observed hours with MAP < {thr:g} mmHg (patients without a MAP value in a block are left "
-        "out of that block). B: mean norepinephrine-equivalent dose. Points: median; bars: interquartile range; "
-        "shown only from 11 or more patients.")), "09b_hemodynamic_course")
-    _figs += save_figure(cfg, course_figure(_t["09j_hemodynamic_course_all_patients"], t0_label=_tz, footnote=(
-        f"All patients with a valid survival time, by outcome: died in hospital before 72 h, died 72 h to day "
-        f"{cfg.cox_horizon_days}, alive at day {cfg.cox_horizon_days} or discharged alive. Each block counts the "
-        "patients in hospital during it (in-hospital hours only), so later blocks hold fewer patients. "
-        f"A: % of observed hours with MAP < {thr:g} mmHg. B: mean norepinephrine-equivalent dose. Points: median; "
-        "bars: interquartile range; shown only from 11 or more patients. Descriptive: the models (09e) use the "
-        "72 h landmark cohort.")), "09k_hemodynamic_course_all_patients")
-    _figs += save_figure(cfg, transition_figure(_t["09c_burden_transitions"], footnote=(
-        _cohort + f" A: higher burden = more than {cfg.burden_pattern_threshold_pct:g}% of observed hours with MAP < "
-        f"{thr:g} mmHg (a descriptive cut-off, not a clinical one); patients with MAP values in both windows. "
-        "B: vasopressor = NEE > 0 in any hour of the window; 'both' does not mean an uninterrupted infusion. "
-        "% of the panel's patients; — = hidden (small-cell rule).")), "09d_burden_transitions")
     _cox = _t["09e_two_window_cox"]
-    _figs += save_figure(cfg, two_window_forest(_cox[_cox["Analysis"] == cs.PRIMARY],
+    _figs = save_figure(cfg, two_window_forest(_cox[_cox["Analysis"] == cs.PRIMARY],
                                                 "Early and later exposure and subsequent in-hospital death (two-window Cox models)",
                                                 footnote=(_cohort + " Early (0–24 h) and later (24–72 h) exposure entered together. "
                                                           "Adjusted for age, sex, Charlson score, non-cardiovascular SOFA and first "

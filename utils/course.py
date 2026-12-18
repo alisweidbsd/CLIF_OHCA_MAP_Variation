@@ -3,7 +3,7 @@ cumulative incidence of death (notebook 09: 09a-09h). Added after the PI meeting
 
 Cohort: the 72 h landmark cohort of notebook 07, i.e. patients alive and in hospital 72 h after time zero,
 with a valid survival time (utils.survival.landmark_frame). The same patients throughout, so a changing
-population cannot create an apparent improvement over time. 09j / 09k (user decision 2026-12-11) add the
+population cannot create an apparent improvement over time. 09j (user decision 2026-12-11) adds the
 all-patients view: every patient with a valid survival time, in three groups (died before 72 h, died
 72 h to day 30, alive at day 30 or discharged alive); each block counts the patients in hospital during
 it (descriptive only; the models stay on the 72 h landmark cohort).

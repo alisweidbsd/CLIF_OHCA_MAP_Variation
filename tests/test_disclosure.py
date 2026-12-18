@@ -33,7 +33,7 @@ def test_one_mark_for_every_hidden_cell():
 def _exclusions(total="—", valid="295"):
     return pd.DataFrame({"Reason": ["Final analytic cohort", "Missing time zero or discharge/death time",
                                     "Discharge/death before time zero", "Recorded stay over 365 days",
-                                    "Total excluded", "Valid survival time (used in 05b, 05c, 05f, 05g and 07)"],
+                                    "Total excluded", "Valid survival time (used in 05b, 05f and 07)"],
                          "Patients": ["300", "—", "0", "0", total, valid]})
 
 
@@ -133,7 +133,7 @@ def _t1(n, surv, died):
 def _05a(n):
     return pd.DataFrame({"Reason": ["Final analytic cohort", "Missing time zero or discharge/death time",
                                     "Discharge/death before time zero", "Recorded stay over 365 days",
-                                    "Total excluded", "Valid survival time (used in 05b, 05c, 05f, 05g and 07)"],
+                                    "Total excluded", "Valid survival time (used in 05b, 05f and 07)"],
                          "Patients": [str(n), "0", "0", "0", "0", str(n)]})
 
 
@@ -239,7 +239,7 @@ def test_two_sums_linked_through_the_hidden_cohort_size_do_not_give_back_a_small
     funnel = protect_tables({"01b_cohort_funnel": _funnel_small_last_exclusion()})   # cohort size 296 hidden
     exclusions = pd.DataFrame({"Reason": ["Final analytic cohort", "Missing time zero or discharge/death time",
                                           "Discharge/death before time zero", "Recorded stay over 365 days",
-                                          "Total excluded", "Valid survival time (used in 05b, 05c, 05f, 05g and 07)"],
+                                          "Total excluded", "Valid survival time (used in 05b, 05f and 07)"],
                                "Patients": ["296", "—", "0", "0", "—", "294"]})
     status = _05b(294, {24: (40, 30, 224), 72: (80, 60, 154), 720: (120, 150, 24)})
     # Each sum alone is safe; together (cohort hidden in both): 300 first-encounter patients - 294 valid
@@ -563,3 +563,28 @@ def test_00c_category_rows_add_up_to_the_table_rows_of_00a():   # every table, r
     assert not audit_tables(out)
     assert out["00a_file_check"].equals(a00)          # table sizes stay
     assert out["00c_mcide_category_check"].at[3, "Rows"] == "0"
+
+
+def _total_of_three(pin=None):
+    """Invented: a published total of 100 = a (60) + b (35) + c ('—'); a and b shown give c = 5."""
+    g = Grid({"x": pd.DataFrame({"n": ["60", "35", "—"]})})
+    a, b, c = (g.count("x", i, "n") for i in range(3))
+    g.add(g.const(100), [a, b, c])
+    if pin is not None:
+        g.cells[{"a": a, "b": b}[pin]].pinned = True
+    return g, a, b
+
+
+def test_a_pinned_cell_is_hidden_only_when_no_other_cell_can_be():   # figure 09m first
+    g, a, b = _total_of_three()
+    assert g.protect() == [b]           # the smaller of the two cells that break 100 - 60 - 35
+    g, a, b = _total_of_three(pin="b")
+    assert g.protect() == [a]           # b pinned: a instead
+
+
+def test_a_pinned_cell_is_still_hidden_when_it_is_the_only_way():
+    g = Grid({"x": pd.DataFrame({"n": ["35", "—"]})})
+    b, c = g.count("x", 0, "n"), g.count("x", 1, "n")
+    g.add(g.const(40), [b, c])           # 40 - 35 = 5: only b can break it
+    g.cells[b].pinned = True
+    assert g.protect() == [b]

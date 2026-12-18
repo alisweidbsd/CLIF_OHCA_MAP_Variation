@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, stats
 
-CODE = re.compile(r"^(?P<prefix>[A-Z0-9]+)_(?P<code>(?:\d{2}|D\d)[a-z]?)_")
+CODE = re.compile(r"^(?P<prefix>[A-Za-z0-9]+)_(?P<code>(?:\d{2}|D\d)[a-z]?)_")
 Z = stats.norm.ppf(0.975)
 COUNTS = ("Patients", "Deaths")   # count columns carried from a site's hazard-ratio table
 

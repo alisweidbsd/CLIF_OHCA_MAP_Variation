@@ -50,7 +50,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FINAL_ROOTS = [ROOT / "output" / "final_no_phi", ROOT / "output" / "synthetic_demo" / "final"]
 MAIN_PART = OUTPUT_PARTS["main"]
 PART_NAMES = set(OUTPUT_PARTS.values())
-_CODE = re.compile(r"^[A-Z0-9]+_((?:\d{2}|D\d)[a-z]?)_")
+_CODE = re.compile(r"^[A-Za-z0-9]+_((?:\d{2}|D\d)[a-z]?)_")
 # Counts drawn on figures: "n = 1,234", "n=12", "patients 1,234", "deaths 56", "95 (47.5%)", and "1,234 of 2,345"
 # or "12 of —" (09o: a model's patients or deaths of those of the original model, which may be hidden; 09o writes
 # "n = ..." when it has no original model to show)
@@ -74,7 +74,7 @@ EXPECTED_NOTEBOOKS = {
                            "09_hemodynamic_course"],
     OUTPUT_PARTS["D1"]: ["D1_data_quality_checks"],
 }
-_PREFIX = re.compile(r"^([A-Z0-9]+)_")
+_PREFIX = re.compile(r"^([A-Za-z0-9]+)_")
 # Only years are shared (00d): a full date, a year-month or a US-style date in a cell is a finding.
 _DATE = re.compile(r"\b(?:19|20)\d{2}[-/.](?:0[1-9]|1[0-2])(?:[-/.](?:0[1-9]|[12]\d|3[01]))?\b"
                    r"|\b\d{1,2}/\d{1,2}/(?:19|20)\d{2}\b")
@@ -253,9 +253,9 @@ def main(folders: list[Path]) -> int:
     for folder in parts:
         tables = load_folder(folder)
         skipped = unrecognised(folder)
-        if skipped:   # e.g. a site code with lower-case letters: never pass a folder without reading it
-            print(f"\n✖ {folder}: {len(skipped)} CSV file(s) not named <SITE>_<code>_... (SITE = capital "
-                  f"letters and digits), so they could not be audited: {skipped[:3]}")
+        if skipped:   # e.g. a file renamed by hand: never pass a folder without reading it
+            print(f"\n✖ {folder}: {len(skipped)} CSV file(s) not named <SITE>_<code>_... (SITE = letters "
+                  f"and digits), so they could not be audited: {skipped[:3]}")
             bad += len(skipped)
         svgs = _files(folder, "*.svg")
         if not tables and not svgs:

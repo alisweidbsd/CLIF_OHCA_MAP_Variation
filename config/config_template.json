@@ -1,5 +1,5 @@
 {
-  "site_name": "SITE", # All caps please
+  "site_name": "SITE",
   "data_directory": "/path/to/your/CLIF-2.1/parquet/folder",
   "timezone": "America/Chicago",
   "allow_mixed_timestamp_storage": false,
@@ -25,7 +25,7 @@
   "burden_pattern_threshold_pct": 10,
 
   "_how_to_use": "Copy this file to config/config.json (same folder) and edit the values for your site. config.json is gitignored and never shared. Keys starting with '_' are notes and are ignored by the code. The settings at the top come in three groups, separated by blank lines: site settings (site_name to map_exclude_name_regex), analysis defaults (time_zero_vital_lookback_min to sensitivity_carry_forward_h) and study definitions (time_zero_rule to burden_pattern_threshold_pct). The notes below explain each setting, in the same order.",
-  "_site_name": "Your site's short code, capital letters and digits only (e.g. SITEA, HOSP2). The placeholder SITE is refused. It prefixes every shared output file (e.g. {site_name}_01b_cohort_funnel.csv); the disclosure audit and the coordinating center find files by it.",
+  "_site_name": "Your site's short code: letters in any case and digits, with no spaces, underscores or other symbols (e.g. SITEA, SiteA, hosp2). The placeholder SITE is refused. It prefixes every shared output file (e.g. {site_name}_01b_cohort_funnel.csv); the disclosure audit and the coordinating center find files by it.",
   "_data_directory": "Full path of the folder on this computer that directly holds the clif_<table>.parquet files (CLIF 2.1, not in subfolders). The data are only read, never copied or changed. Synthetic-release names (clif_<table>_2.1_beta.parquet / _2.1_concept.parquet) are also recognised. On Windows, write the path with forward slashes (C:/CLIF/data) or doubled backslashes (C:\\CLIF\\data).",
   "_timezone": "Your site's local time zone, as an IANA name (e.g. America/New_York, America/Chicago, America/Los_Angeles). CLIF timestamps are stored in UTC. This zone is used to interpret any timestamp stored without a zone (reported in notebook 00b) and to report months and years in 00d.",
   "_allow_mixed_timestamp_storage": "Notebook 00 stops when the study's timestamp columns are stored differently (some with a time zone, some without; see 00b), because hours between them would be off by the UTC offset. Set to true only after checking that each column is right as stored, and tell the coordinating center.",

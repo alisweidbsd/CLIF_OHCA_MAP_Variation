@@ -162,6 +162,21 @@ def test_incomplete_patients_who_left_between_the_landmarks():
     _check(t, ctx, N09)
 
 
+def test_figure_09m_keeps_its_points_when_09c_can_be_hidden_instead():
+    # Invented: of the 160 kept with a vasopressor in 24-72 h (09c: later window only 35 + both windows 125), 40 deaths
+    # and 115 survivors have one running at exactly 48 h (09l): 160 - 155 = 5 with none running at 48 h.
+    ctx = {B07: _lm(_models(72, "300", "60", "270", "60", "200"))}
+    t = {C09: _09c({"Remained lower": 60, "Became higher": 60, "Became lower": 60, "Remained higher": 58},
+                   {"Neither window": 100, "Early window only": 40, "Later window only": 35, "Both windows": 125}),
+         L09: _09l({DIED: 60, ALIVE: 240}, {DIED: [30, 40, 35], ALIVE: [100, 115, 90]})}
+    out = _check(t, ctx, C09)              # 09c gives up cells ...
+    assert out[L09].equals(t[L09])         # ... and every value of figure 09m stays
+    g = build_grid(t, context=ctx)         # without the pins, a 09l count would have gone (one cell is enough)
+    for cell in g.cells.values():
+        cell.pinned = False
+    assert any(g.cells[m].where and g.cells[m].where[0] == L09 for m in g.protect())
+
+
 def test_map_patients_not_in_both_windows_without_both_severity_values():
     # (07b MAP 270 - 09e hypotension base 238) - (09n MAP 224 - 09e hypotension main 200) = 8
     ctx = {B07: _lm(_models(72, "300", "62", "270", "62", "200"))}
