@@ -57,7 +57,7 @@ def _():
       Few patients with a MAP value before ICU admission suggests the site's ED vital signs are not
       in CLIF (a "Check before sharing" note says so).
 
-    * **Labs:** the first value on day 1 (lactate also its highest), clifpy's plausible ranges; units are
+    * **Labs:** the first value on day 1 (several values at that same time: their average; lactate also its highest), clifpy's plausible ranges; units are
       not converted, 08c compares them with CLIF 2.1.
     * **GCS:** first total and motor score on day 1 (often under sedation after an arrest).
     * **Invasive ventilation:** any IMV record on day 1.

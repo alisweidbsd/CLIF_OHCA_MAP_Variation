@@ -84,6 +84,21 @@ def test_collection_time_is_used_when_filled():
     assert f.loc["A", "lab_lactate_first"] == 3.0     # collected at 2 h (resulted on day 2)
 
 
+def test_values_charted_at_the_same_first_time_are_averaged_whatever_the_row_order():
+    # A point-of-care and a laboratory glucose charted at the same time (invented): their average, in any row order
+    labs = pd.DataFrame({"encounter_id": ["A"] * 4,
+                         "lab_category": ["glucose_serum", "glucose_serum", "glucose_serum", "ph_arterial"],
+                         "lab_result_dttm": [hours(2), hours(2), hours(5), hours(2)],
+                         "lab_value_numeric": [200.0, 240.0, 100.0, 7.30]})
+    for order in ([0, 1, 2, 3], [1, 0, 3, 2], [3, 2, 1, 0]):
+        f = lab_features(clean_labs(labs.iloc[order].reset_index(drop=True)), _win())
+        assert f.loc["A", "lab_glucose_serum_first"] == 220.0 and f.loc["A", "lab_ph_arterial_first"] == 7.30
+    a = pd.DataFrame({"encounter_id": ["A"] * 3, "assessment_category": ["gcs_total"] * 3,
+                      "recorded_dttm": [hours(1), hours(1), hours(4)], "numerical_value": [6, 8, 15]})
+    for order in ([0, 1, 2], [1, 0, 2], [2, 1, 0]):
+        assert gcs_features(a.iloc[order].reset_index(drop=True), _win()).loc["A", "gcs_total_first"] == 7
+
+
 def test_gcs_first_value_and_imv_on_day_1():
     a = pd.DataFrame({"encounter_id": ["A", "A", "A"], "assessment_category": ["gcs_total", "GCS_Total", "gcs_motor"],
                       "recorded_dttm": [hours(2), hours(1), hours(3)], "numerical_value": [9, 5, 2]})

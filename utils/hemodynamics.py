@@ -230,12 +230,16 @@ def clean_weights(vitals: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
 def lookup_weight(ev: pd.DataFrame, weights: pd.DataFrame | None) -> pd.Series:
     """Weight (kg) for each record, as clifpy does: the latest weight at or before admin_dttm in the
-    encounter, else the encounter's first weight (documentation lag). NaN if the encounter has none."""
+    encounter, else the encounter's first weight (documentation lag). NaN if the encounter has none.
+    Several weights charted at the same time: their average, so a re-run gives the same weight whatever
+    the order in which the database returns the rows."""
     out = pd.Series(np.nan, index=ev.index)
     if weights is None or weights.empty or ev.empty:
         return out
-    w = weights.assign(encounter_id=weights["encounter_id"].astype(str),
-                       recorded_dttm=to_us_utc(weights["recorded_dttm"])).sort_values("recorded_dttm")
+    w = (weights.assign(encounter_id=weights["encounter_id"].astype(str),
+                        recorded_dttm=to_us_utc(weights["recorded_dttm"]))
+         .groupby(["encounter_id", "recorded_dttm"], as_index=False)["weight_kg"].mean()
+         .sort_values(["recorded_dttm", "encounter_id"], kind="stable"))
     left = pd.DataFrame({"encounter_id": ev["encounter_id"].astype(str), "admin_dttm": to_us_utc(ev["admin_dttm"]),
                          "_row": ev.index}).sort_values("admin_dttm")
     m = pd.merge_asof(left, w[["encounter_id", "recorded_dttm", "weight_kg"]], left_on="admin_dttm",

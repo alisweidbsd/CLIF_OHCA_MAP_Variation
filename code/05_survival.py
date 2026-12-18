@@ -10,7 +10,9 @@ with app.setup:
     from utils.clif_io import read_intermediate, write_intermediate
     from utils.config import load_config
     from utils.outputs import fmt_count, published_tables, synthetic_banner, update_manifest, write_tables
-    from utils.survival import status_table, survival_data
+    from utils.course import LANDMARK_H
+    from utils.disclosure import MIN_CELL
+    from utils.survival import landmark_frame, status_table, survival_data
 
 
 @app.cell(hide_code=True)
@@ -109,13 +111,20 @@ def _(cfg, cohort, hmap, surv):
 
 
 @app.cell
-def _(cfg, exclusions, outcome_status, subset_flow):
+def _(cfg, exclusions, outcome_status, subset_flow, surv):
     # One protection run over all three tables, with the earlier notebooks' shared tables as context.
+    # Figure 09m first: 07b will show the 72 h landmark's patients and their deaths by day 30 (09m's two outcome
+    # groups). Given them now, the engine hides 05b's own 72 h counts when a small count needs it (e.g. 1-10
+    # in-hospital deaths after day 30), instead of leaving notebook 07 no choice but to hide 07b's deaths and,
+    # with them, 09m's group sizes and its whole panel B. Counts under 11 are not passed (07b hides them anyway).
+    _, _kept = landmark_frame(surv, LANDMARK_H, cfg.horizon_h)
+    _later = {"kept_72": len(_kept), "deaths_72": int(_kept["lm_event"].sum())}
+    _later = _later if min(_later["deaths_72"], _later["kept_72"] - _later["deaths_72"]) >= MIN_CELL else {}
     tables, written = write_tables(cfg, {
         "05a_survival_exclusions": exclusions,
         "05b_outcome_status": outcome_status,
         "05f_analysis_subset_flow": subset_flow,
-    }, public={"landmark_hours": cfg.landmark_hours}, context=published_tables(cfg, before="05"))
+    }, public={"landmark_hours": cfg.landmark_hours, **_later}, context=published_tables(cfg, before="05"))
     tables["05a_survival_exclusions"]
     return tables, written
 

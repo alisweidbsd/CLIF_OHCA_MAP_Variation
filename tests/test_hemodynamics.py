@@ -204,3 +204,13 @@ def test_optional_carry_forward_cap():   # open question C
     assert b[2] == pytest.approx(0.1) and b[3] == 0             # 1.8 h old: kept; 2.8 h old: 0
     ages = carry_forward_ages(COHORT, ICU, ev, 72)
     assert ages["age_h"].min() == pytest.approx(0.8)
+
+
+def test_weights_charted_at_the_same_time_are_averaged_whatever_the_row_order():
+    from utils.hemodynamics import lookup_weight
+    ev = pd.DataFrame({"encounter_id": ["A", "A"], "admin_dttm": [hours(3), hours(0)]})
+    w = pd.DataFrame({"encounter_id": ["A"] * 3, "recorded_dttm": [hours(1), hours(1), hours(2)],
+                      "weight_kg": [70.0, 90.0, 85.0]})                    # invented: two weights at 1 h
+    for order in ([0, 1, 2], [1, 0, 2], [2, 1, 0]):
+        got = lookup_weight(ev, w.iloc[order].reset_index(drop=True))
+        assert got.tolist() == [85.0, 80.0]   # 3 h: latest before = 85; 0 h: none before, so the first = (70 + 90) / 2

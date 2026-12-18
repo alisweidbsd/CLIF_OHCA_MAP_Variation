@@ -588,3 +588,27 @@ def test_a_pinned_cell_is_still_hidden_when_it_is_the_only_way():
     g.add(g.const(40), [b, c])           # 40 - 35 = 5: only b can break it
     g.cells[b].pinned = True
     assert g.protect() == [b]
+
+
+def _late_deaths_site(later: dict):
+    """Invented large site with 6 in-hospital deaths after day 30: 700 deaths in all (04a) = 450 before 72 h (05b,
+    07a) + 244 from 72 h to day 30 (07b; = figure 09m's group size) + 6. Notebook 05 protected with `later` (the 72 h
+    counts notebook 05 passes on), then notebook 07."""
+    n, kept = 1500, 932
+    ctx = {"04a_table1_by_survival": _t1(n, 800, 700), "05a_survival_exclusions": _05a(n)}
+    b05 = _05b(n, {24: (200, 30, 1270), 72: (450, 118, kept), 720: (694, 760, 46)})
+    ctx["05b_outcome_status"] = protect_tables({"05b_outcome_status": b05}, public=later, context=ctx)["05b_outcome_status"]
+    out = protect_tables({"07a_landmark_exclusions": _07a(72, kept, 450, 118),
+                          "07b_cox_hazard_ratios": _07b(72, kept, 244, 600)}, context=ctx)
+    assert audit_tables({**ctx, **out}) == []
+    return ctx["05b_outcome_status"], out["07a_landmark_exclusions"], out["07b_cox_hazard_ratios"]
+
+
+def test_notebook_05_hides_its_72_h_counts_so_that_07b_and_figure_09m_keep_theirs():
+    _, _, b = _late_deaths_site({})                 # without the 72 h counts: only 07b's deaths can break the chain
+    assert b["Deaths"].tolist() == ["—"] * 4
+    s05, a, b = _late_deaths_site({"kept_72": 932, "deaths_72": 244})
+    assert b["Deaths"].tolist() == ["244"] * 4 and b["Patients"].tolist() == ["932"] * 4
+    at72 = s05[s05["Hours since time zero"].astype(str) == "72"].set_index("Status")["Patients"]
+    assert at72["Died in hospital"] == "—" and at72["Still in hospital"] == "932"
+    assert a["Patients"].tolist() == ["932", "—", "—"]

@@ -187,9 +187,14 @@ def clean_labs(labs: pd.DataFrame) -> pd.DataFrame:
 
 def first_in_window(d: pd.DataFrame, cat_col: str, win: pd.DataFrame, day: str, prefix: str,
                     time_col: str = "time", value_col: str = "value") -> pd.DataFrame:
-    """Wide table (index encounter_id): <prefix><category>_first = the first value in the window."""
-    w = in_window(d, time_col, win, day).sort_values(["encounter_id", cat_col, "_t"], kind="stable")
-    first = w.groupby(["encounter_id", cat_col])[value_col].first().unstack(cat_col)
+    """Wide table (index encounter_id): <prefix><category>_first = the first value in the window. Several values at
+    that same first time (e.g. a point-of-care and a laboratory result charted together): their average, so the value
+    does not depend on the order in which the database returns the rows (a re-run gives the same result)."""
+    w = in_window(d, time_col, win, day)
+    w = w[w[value_col].notna()]
+    key = ["encounter_id", cat_col]
+    at_first = w["_t"] == w.groupby(key)["_t"].transform("min")
+    first = w[at_first].groupby(key)[value_col].mean().unstack(cat_col)
     return first.add_prefix(prefix).add_suffix("_first")
 
 

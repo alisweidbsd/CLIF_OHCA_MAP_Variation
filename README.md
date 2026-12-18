@@ -226,9 +226,9 @@ outputs of 08 and 09 go to the same part folder as 00–07 (`00-07_main_study/`)
     reason.
 - **Severity (08).** Day 1 ("on arrival") = from `severity_lookback_h` (1) h before time zero (ED
   arrival) to 24 h after it; day 2 ("24 h after") = 24–48 h. Labs: the first value on day 1 (and
-  the highest lactate), and for lactate and pH also the first value of day 2 ("24 h after"; missing
+  the highest lactate; several values at that same first time are averaged), and for lactate and pH also the first value of day 2 ("24 h after"; missing
   for patients who died or left before 24 h, see 08b), within clifpy's plausible ranges, units not
-  converted (08c). GCS: first total and motor score on day 1. SOFA (SOFA-97) from the worst value of
+  converted (08c). GCS: first total and motor score on day 1 (averaged the same way). SOFA (SOFA-97) from the worst value of
   each input in the window, scored by clifpy (`compute_sofa`); the cardiovascular component uses the
   MAP of notebook 03 (measured or derived from SBP / DBP). A missing component counts as 0 in the
   total, as in clifpy, and the total is missing only when all six are. The **non-cardiovascular SOFA**
