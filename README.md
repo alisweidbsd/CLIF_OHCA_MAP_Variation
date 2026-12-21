@@ -97,6 +97,9 @@ First lactate and day-1 SOFA are adjustment variables of the 09 models: a site w
 fit the main 09 models (the base-adjustment models still run).
 
 Notebook 00 checks every table, column, timestamp type and category value before anything else runs.
+Letter case does not matter: category values such as `imv`, `female`, `expired` or `icd10cm` are read as
+the CLIF 2.1 spelling (`IMV`, `Female`, `Expired`, `ICD10CM`), and column names are matched in any case
+(`utils/clif_io.py`; 00c shows what each value is read as).
 
 ## Quick start for a site
 
@@ -437,7 +440,7 @@ uv run python make_share_bundle.py
 | `Refusing to write ...: a count of 1-10 is shown` | a bug: report the table name only (do not edit the table by hand) |
 | `Refusing to write ...: identifier column(s)` | a bug: report the table name only |
 | `Cannot protect ...` | re-run every notebook in order; if it persists, report the table name only |
-| `Data check failed ... occurs only in another letter case` | fix the mCIDE mapping (CLIF 2.1 spelling, e.g. `icu`, `Expired`) |
+| `Data check failed ... occurs only in another letter case` | the value could not be read as the CLIF 2.1 spelling (letter case and spaces alone are handled automatically): fix the mCIDE mapping (e.g. `icu`, `Expired`) |
 | `Data check failed ... timestamp columns are stored differently` | fix the ETL, or see `allow_mixed_timestamp_storage` in the template (the tables of notebook 08 count too) |
 | `The analytic cohort has fewer than 11 patients` (notebook 01) | 01a–01g are written: read 01b to see where the encounters were lost (step 2: arrest codes and their present-on-admission flag), check `cohort_mode`, `arrest_poa_rule` and the diagnosis mapping, and tell the coordinating center before sending anything (D2 does not pass an incomplete run) |
 | `repeated hospitalization_id` / `repeated patient_id` | one row per ID is expected in CLIF 2.1; fix the ETL |

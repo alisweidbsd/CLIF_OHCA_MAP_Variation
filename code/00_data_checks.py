@@ -15,6 +15,7 @@ with app.setup:
         REQUIRED_COLUMNS,
         SEVERITY_COLUMNS,
         SEVERITY_OPTIONAL_COLUMNS,
+        canonical_values,
         category_counts,
         connect,
         describe_folder,
@@ -22,6 +23,7 @@ with app.setup:
         is_tz_aware_type,
         mcide_permissible_values,
         read_table,
+        resolve_columns,
         resolve_table_path,
         row_count,
         table_schema,
@@ -102,13 +104,14 @@ def _(cfg, con):
             blocking_problems.append(f"table {_table} not found")
             continue
         _schema = table_schema(con, _path)
-        _missing = [c for c in _cols if c not in _schema]
-        _opt_missing = [c for c in OPTIONAL_COLUMNS.get(_table, []) if c not in _schema]
+        _names = resolve_columns(_schema, [*_cols, *OPTIONAL_COLUMNS.get(_table, [])])   # names in any letter case
+        _missing = [c for c in _cols if c not in _names]
+        _opt_missing = [c for c in OPTIONAL_COLUMNS.get(_table, []) if c not in _names]
         if _missing:
             blocking_problems.append(f"{_table} missing {_missing}")
         # ID types: all are read as text; a floating-point ID is read via BIGINT (12345.0 -> '12345').
-        _ids = [f"{c} {_schema[c]}" + (" (read as whole number)" if is_float_type(_schema[c]) else "")
-                for c in ID_COLUMNS if c in _schema and (c in _cols or c in OPTIONAL_COLUMNS.get(_table, []))]
+        _ids = [f"{c} {_schema[_names[c]]}" + (" (read as whole number)" if is_float_type(_schema[_names[c]]) else "")
+                for c in ID_COLUMNS if c in _names]
         _rows.append({
             "Table": _table,
             "File": _path.name,
@@ -128,15 +131,16 @@ def _(cfg, con):
                           "Status": "OPTIONAL TABLE NOT FOUND: its notebook-08 variables are missing"})
             continue
         _schema = table_schema(con, _path)
-        _missing = [c for c in _cols if c not in _schema]
-        _ids = [f"{c} {_schema[c]}" + (" (read as whole number)" if is_float_type(_schema[c]) else "")
-                for c in ID_COLUMNS if c in _schema and c in _cols]
+        _names = resolve_columns(_schema, [*_cols, *_opt])   # names in any letter case
+        _missing = [c for c in _cols if c not in _names]
+        _ids = [f"{c} {_schema[_names[c]]}" + (" (read as whole number)" if is_float_type(_schema[_names[c]]) else "")
+                for c in ID_COLUMNS if c in _names and c in _cols]
         _rows.append({
             "Table": _table,
             "File": _path.name,
             "Rows": fmt_count(row_count(cfg, _table, con)),
             "Required columns missing": ", ".join(_missing) or "none",
-            "Optional columns missing": ", ".join(c for c in _opt if c not in _schema) or "none",
+            "Optional columns missing": ", ".join(c for c in _opt if c not in _names) or "none",
             "ID column types": "; ".join(_ids),
             "Status": ("OPTIONAL TABLE, COLUMNS MISSING: its notebook-08 variables are missing" if _missing
                        else "OK (optional table, notebook 08)"),
@@ -238,9 +242,10 @@ def _():
     values a later notebook filters on but which do not occur at this site: the related output
     will be empty, so check the site's mapping first.
 
-    **Stops the run** when a value the study filters on exactly (e.g. `icu`, `Expired`, `map`)
-    occurs at this site only in another letter case (e.g. `ICU`): every later filter would miss it.
-    The two MAR columns are compared in lower case in notebook 03, so their case does not matter.
+    A value in another letter case than CLIF 2.1 (e.g. `ICU`, `expired`, `icd10cm`) is read as the
+    CLIF 2.1 spelling by every notebook (`utils/clif_io.py`); the table shows what it is read as.
+    **Stops the run** only when a value the study filters on exactly occurs at this site in a form
+    that cannot be read as the CLIF 2.1 spelling: every later filter would miss it.
     """)
     return
 
@@ -271,31 +276,37 @@ def _(cfg, con, tables_ok):
     _rows, case_problems = [], []
     for _table, _col, _used, _exact in _checks:
         try:
-            _schema = table_schema(con, resolve_table_path(cfg.data_directory, _table))
+            _path = resolve_table_path(cfg.data_directory, _table)
         except FileNotFoundError:   # an optional table (00a)
             _rows.append({"Table": _table, "Column": _col, "Value": "(table not present)", "Rows": "",
                           "Allowed in CLIF 2.1": "", "Used by this study": "optional table"})
             continue
-        if _col not in _schema:
+        _schema = table_schema(con, _path)
+        _src = resolve_columns(_schema, [_col]).get(_col)   # the column's name in the file (any letter case)
+        if _src is None:
             _rows.append({"Table": _table, "Column": _col, "Value": "(column not present)", "Rows": "",
                           "Allowed in CLIF 2.1": "", "Used by this study": "optional column"})
             continue
         _allowed = mcide_permissible_values(_table, _col)
         _allowed_lower = {a.lower() for a in _allowed or []}
-        _found = category_counts(cfg, _table, _col, con)
+        # Values every notebook reads in the CLIF 2.1 spelling instead (e.g. 'expired' -> 'Expired').
+        _read_as = canonical_values(con, _path, _table, _col, _src) if _schema[_src].startswith("VARCHAR") else {}
+        _found = category_counts(cfg, _table, _src, con)
         for _value, _n in zip(_found["value"], _found["n_rows"]):
             if _allowed is None:
                 _status = "no CLIF list"
             elif _value in _allowed:
                 _status = "yes"
+            elif _value in _read_as:
+                _status = f"case differs from CLIF 2.1 (read as {_read_as[_value]})"
             elif str(_value).lower() in _allowed_lower:
                 _status = "case differs from CLIF 2.1"
             else:
                 _status = "NOT in CLIF 2.1 list"
             _rows.append({"Table": _table, "Column": _col, "Value": _value,
                           "Rows": fmt_count(_n), "Allowed in CLIF 2.1": _status,
-                          "Used by this study": "yes" if _value in _used else ""})
-        _found_values = {str(v) for v in _found["value"]}
+                          "Used by this study": "yes" if _read_as.get(_value, _value) in _used else ""})
+        _found_values = {str(_read_as.get(v, v)) for v in _found["value"]}   # as the notebooks read them
         _found_lower = {v.lower() for v in _found_values}
         for _value in _used:
             if _value.lower() not in _found_lower:
@@ -354,8 +365,9 @@ def _(blocking_problems, case_problems, cfg, data_date_span, date_time_check, fi
     update_manifest(cfg, "00_data_checks", _written)
 
     # Stop the pipeline here (run_all.py) if a required table/column is missing, a study value occurs
-    # only in another letter case, or the study's timestamps are stored inconsistently. The files
-    # above are written first, so the site can read 00a-00d to fix the problem.
+    # only in a form that cannot be read as the CLIF 2.1 spelling, or the study's timestamps are
+    # stored inconsistently. The files above are written first, so the site can read 00a-00d to
+    # fix the problem.
     _problems = blocking_problems + case_problems + timestamp_problems
     if _problems:
         sys.exit("✖ Data check failed (see 00a-00c):\n  - " + "\n  - ".join(_problems))   # message only, no traceback

@@ -14,6 +14,7 @@ with app.setup:
         connect,
         read_encounter_table,
         read_intermediate,
+        resolve_columns,
         resolve_table_path,
         table_schema,
     )
@@ -94,7 +95,8 @@ def _(cfg, con):
                                where=f"med_category IN ({_drugs})", con=con)
     # Optional columns the site's table does not have (read_table fills them with NULL).
     _schema = table_schema(con, resolve_table_path(cfg.data_directory, "medication_admin_continuous"))
-    med_absent = [c for c in OPTIONAL_COLUMNS["medication_admin_continuous"] if c not in _schema]
+    _have = resolve_columns(_schema, OPTIONAL_COLUMNS["medication_admin_continuous"])   # any letter case
+    med_absent = [c for c in OPTIONAL_COLUMNS["medication_admin_continuous"] if c not in _have]
     return cohort, hmap, map_records, med, med_absent, t0, weights
 
 

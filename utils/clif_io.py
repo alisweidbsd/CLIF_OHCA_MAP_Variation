@@ -13,10 +13,14 @@ Conventions enforced here (CLIF 2.1 rules):
     converted to UTC - the same convention clifpy uses. A *_dttm column stored
     as a DATE (no time of day) is read as local midnight. Notebook 00b reports
     both so the site can check its ETL.
+  * Category values come back in the CLIF 2.1 spelling ('IMV', 'Female', 'Expired',
+    'ICD10CM') even if a site stores them in another letter case ('imv', 'female').
+    Column names are matched regardless of letter case. See canonical_values().
 """
 
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
 
@@ -121,6 +125,104 @@ def table_schema(con: duckdb.DuckDBPyConnection, path: Path) -> dict[str, str]:
     return {name: dtype for name, dtype, *_ in rows}
 
 
+def resolve_columns(schema: dict[str, str], columns) -> dict[str, str]:
+    """CLIF column name -> the column's name in the file: the same name, or else the one column whose
+    name differs only in letter case (e.g. 'Sex_Category'). Columns not in the file are left out."""
+    by_lower: dict[str, list[str]] = {}
+    for name in schema:
+        by_lower.setdefault(name.lower(), []).append(name)
+    out = {}
+    for c in columns:
+        if c in schema:
+            out[c] = c
+        elif len(by_lower.get(c.lower(), [])) == 1:
+            out[c] = by_lower[c.lower()][0]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Category values in the CLIF 2.1 spelling
+# ---------------------------------------------------------------------------
+# Some sites store mCIDE category values in another letter case ('imv', 'female', 'expired',
+# 'icd10cm'). The notebooks compare against the CLIF 2.1 spelling ('IMV', 'Female', 'Expired',
+# 'ICD10CM'), so read_table and table_sql rewrite such values to the CLIF spelling as they are
+# read, before any `where` filter. Only a value that differs from a CLIF 2.1 permissible value by
+# letter case or surrounding spaces is rewritten (in *_code_format columns also '-', '.' and
+# spaces: 'ICD-10-CM' -> 'ICD10CM'); every other value is left as it is. Files already in the CLIF
+# spelling are read with exactly the same SQL as before. Notebook 00 (00c) still shows the
+# site's own values and what each is read as.
+
+@functools.lru_cache(maxsize=None)
+def _schema_columns(table: str) -> tuple:
+    """(column name, permissible values) for every column of a table in clifpy's CLIF 2.1 schema;
+    empty for a table clifpy has no schema for."""
+    path = Path(clifpy.__file__).parent / "schemas" / "2.1" / f"{table}_schema.yaml"
+    if not path.exists():
+        return ()
+    schema = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return tuple((c["name"], tuple(c.get("permissible_values") or ())) for c in schema.get("columns", []))
+
+
+def _canon_key(value, column: str) -> str:
+    text = str(value).strip().lower()
+    return re.sub(r"[^a-z0-9]", "", text) if column.endswith("_code_format") else text
+
+
+_CANONICAL_CACHE: dict[tuple, dict[str, str]] = {}
+
+
+def canonical_values(
+    con: duckdb.DuckDBPyConnection, path: Path, table: str, column: str, file_column: str | None = None
+) -> dict[str, str]:
+    """{value in the file: CLIF 2.1 spelling} for the values of one category column that differ
+    from a permissible value only by letter case / surrounding spaces. Empty when the file already
+    uses the CLIF spelling or the column has no CLIF list. Cached per file and column."""
+    allowed = [v for v in (mcide_permissible_values(table, column) or []) if isinstance(v, str)]
+    if not allowed:
+        return {}
+    src = file_column or column
+    key = (str(path), Path(path).stat().st_mtime_ns, src)
+    if key not in _CANONICAL_CACHE:
+        spellings: dict[str, set[str]] = {}
+        for a in allowed:
+            spellings.setdefault(_canon_key(a, column), set()).add(a)
+        unique = {k: next(iter(v)) for k, v in spellings.items() if len(v) == 1}
+        found = con.execute(
+            f'SELECT DISTINCT CAST("{src}" AS VARCHAR) FROM read_parquet(?) WHERE "{src}" IS NOT NULL',
+            [str(path)],
+        ).fetchall()
+        _CANONICAL_CACHE[key] = {
+            v: unique[_canon_key(v, column)] for (v,) in found
+            if _canon_key(v, column) in unique and unique[_canon_key(v, column)] != v
+        }
+    return _CANONICAL_CACHE[key]
+
+
+def _sql_text(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _canonical_source(
+    con: duckdb.DuckDBPyConnection, path: Path, table: str, schema: dict[str, str],
+    columns, where: str | None = None, path_sql: str = "?",
+) -> str:
+    """FROM source for a query on one CLIF table: read_parquet itself, or - when a category column
+    the query uses holds values in another letter case - a subquery that rewrites them first."""
+    category_cols = resolve_columns(schema, [name for name, values in _schema_columns(table) if values])
+    cases = []
+    for col, src in sorted(category_cols.items()):
+        used = col in columns or src in columns or (
+            where and re.search(rf"\b{re.escape(col)}\b", where, re.IGNORECASE))
+        if not used or not schema[src].startswith("VARCHAR"):
+            continue
+        mapping = canonical_values(con, path, table, col, src)
+        if mapping:
+            whens = " ".join(f"WHEN {_sql_text(v)} THEN {_sql_text(s)}" for v, s in sorted(mapping.items()))
+            cases.append(f'CASE "{src}" {whens} ELSE "{src}" END AS "{src}"')
+    base = f"read_parquet({path_sql})"
+    return f"(SELECT * REPLACE ({', '.join(cases)}) FROM {base})" if cases else base
+
+
 def is_tz_aware_type(dtype: str) -> bool:
     """DuckDB type names for timestamps stored WITH a zone: 'TIMESTAMP WITH TIME ZONE',
     'TIMESTAMPTZ', and nanosecond 'TIMESTAMPTZ_NS'."""
@@ -141,25 +243,27 @@ def is_float_type(dtype: str) -> bool:
     return dtype.upper().startswith(("DOUBLE", "FLOAT", "REAL", "DECIMAL", "NUMERIC"))
 
 
-def _id_text(col: str, dtype: str) -> str:
+def _id_text(col: str, dtype: str, file_column: str | None = None) -> str:
     """SQL for an ID column as text; 12345.0 -> '12345', the same text as an integer or text ID."""
-    q = f'"{col}"'
+    q = f'"{file_column or col}"'
     return f"CAST(CAST({q} AS BIGINT) AS VARCHAR)" if is_float_type(dtype) else f"CAST({q} AS VARCHAR)"
 
 
-def _select_expr(col: str, dtype: str, site_tz: str) -> str:
-    q = f'"{col}"'
+def _select_expr(col: str, dtype: str, site_tz: str, file_column: str | None = None) -> str:
+    """SELECT expression returning CLIF column `col`, read from `file_column` (its name in the file,
+    if that differs in letter case)."""
+    q, out = f'"{file_column or col}"', f'"{col}"'
     if col in ID_COLUMNS:
-        return f"{_id_text(col, dtype)} AS {q}"
+        return f"{_id_text(col, dtype, file_column)} AS {out}"
     if is_tz_aware_type(dtype):
         # Already UTC. The cast matters for TIMESTAMPTZ_NS (nanosecond), which DuckDB
         # would otherwise hand to pandas without its time zone.
-        return f"CAST({q} AS TIMESTAMPTZ) AS {q}"
+        return f"CAST({q} AS TIMESTAMPTZ) AS {out}"
     if dtype.startswith("TIMESTAMP"):  # stored without a zone (TIMESTAMP, TIMESTAMP_NS, ...)
-        return f"timezone('{site_tz}', CAST({q} AS TIMESTAMP)) AS {q}"
+        return f"timezone('{site_tz}', CAST({q} AS TIMESTAMP)) AS {out}"
     if dtype == "DATE" and col.endswith("_dttm"):  # date only -> local midnight (CLIF date-only rule)
-        return f"timezone('{site_tz}', CAST({q} AS TIMESTAMP)) AS {q}"
-    return q
+        return f"timezone('{site_tz}', CAST({q} AS TIMESTAMP)) AS {out}"
+    return q if q == out else f"{q} AS {out}"
 
 
 def _check_datetimes(df: pd.DataFrame, table: str, schema: dict[str, str]) -> pd.DataFrame:
@@ -192,7 +296,8 @@ def read_table(
 
     columns:            must exist; a missing one raises with the table name.
     optional_columns:   returned as NULL if the site does not have them.
-    where:              SQL filter on the raw columns, e.g. "vital_category = 'temp_c'".
+    where:              SQL filter, e.g. "vital_category = 'temp_c'"; it sees category values in
+                        the CLIF 2.1 spelling (see canonical_values).
     hospitalization_ids: keep only these encounters (compared as text).
     patient_ids:        keep only these patients (compared as text; e.g. code_status, keyed by patient_id).
     """
@@ -200,27 +305,31 @@ def read_table(
     path = resolve_table_path(cfg.data_directory, table)
     schema = table_schema(con, path)
     columns = list(columns or schema)
-    missing = [c for c in columns if c not in schema]
+    names = resolve_columns(schema, [*columns, *optional_columns, *ID_COLUMNS])
+    missing = [c for c in columns if c not in names]
     if missing:
         raise KeyError(f"CLIF table '{table}' ({path.name}) is missing required columns: {missing}")
 
-    exprs = [_select_expr(c, schema[c], cfg.timezone) for c in columns]
+    exprs = [_select_expr(c, schema[names[c]], cfg.timezone, names[c]) for c in columns]
     exprs += [
-        _select_expr(c, schema[c], cfg.timezone) if c in schema else f'NULL AS "{c}"'
+        _select_expr(c, schema[names[c]], cfg.timezone, names[c]) if c in names else f'NULL AS "{c}"'
         for c in optional_columns
     ]
     filters = [f"({where})"] if where else []
     if hospitalization_ids is not None:
         ids = pd.DataFrame({"hospitalization_id": pd.Series(hospitalization_ids, dtype=str).unique()})
         con.register("_ids", ids)
-        id_expr = _id_text("hospitalization_id", schema.get("hospitalization_id", "VARCHAR"))
+        _hid = names.get("hospitalization_id", "hospitalization_id")
+        id_expr = _id_text("hospitalization_id", schema.get(_hid, "VARCHAR"), _hid)
         filters.append(f"{id_expr} IN (SELECT hospitalization_id FROM _ids)")
     if patient_ids is not None:
         pids = pd.DataFrame({"patient_id": pd.Series(patient_ids, dtype=str).unique()})
         con.register("_pids", pids)
-        pid_expr = _id_text("patient_id", schema.get("patient_id", "VARCHAR"))
+        _pid = names.get("patient_id", "patient_id")
+        pid_expr = _id_text("patient_id", schema.get(_pid, "VARCHAR"), _pid)
         filters.append(f"{pid_expr} IN (SELECT patient_id FROM _pids)")
-    sql = f"SELECT {', '.join(exprs)} FROM read_parquet(?)"
+    source = _canonical_source(con, path, table, schema, [*columns, *optional_columns], where)
+    sql = f"SELECT {', '.join(exprs)} FROM {source}"
     if filters:
         sql += " WHERE " + " AND ".join(filters)
     df = con.execute(sql, [str(path)]).df()
@@ -266,12 +375,14 @@ def table_sql(
     con = con or connect()
     path = resolve_table_path(cfg.data_directory, table)
     schema = table_schema(con, path)
-    missing = [c for c in columns if c not in schema]
+    names = resolve_columns(schema, columns)
+    missing = [c for c in columns if c not in names]
     if missing:
         raise KeyError(f"CLIF table '{table}' ({path.name}) is missing required columns: {missing}")
-    exprs = ", ".join(_select_expr(c, schema[c], cfg.timezone) for c in columns)
+    exprs = ", ".join(_select_expr(c, schema[names[c]], cfg.timezone, names[c]) for c in columns)
     quoted = str(path).replace("'", "''")
-    return f"(SELECT {exprs} FROM read_parquet('{quoted}'))"
+    source = _canonical_source(con, path, table, schema, columns, path_sql=f"'{quoted}'")
+    return f"(SELECT {exprs} FROM {source})"
 
 
 def row_count(cfg: StudyConfig, table: str, con: duckdb.DuckDBPyConnection | None = None) -> int:
@@ -296,12 +407,11 @@ def category_counts(
 
 
 def mcide_permissible_values(table: str, column: str) -> list[str] | None:
-    """Allowed CLIF 2.1 values for a column, from clifpy's packaged 2.1 schema."""
-    path = Path(clifpy.__file__).parent / "schemas" / "2.1" / f"{table}_schema.yaml"
-    schema = yaml.safe_load(path.read_text(encoding="utf-8"))
-    for col in schema["columns"]:
-        if col["name"] == column:
-            return col.get("permissible_values")
+    """Allowed CLIF 2.1 values for a column, from clifpy's packaged 2.1 schema (None if the column
+    has no list or clifpy has no schema for the table)."""
+    for name, values in _schema_columns(table):
+        if name == column:
+            return list(values) or None
     return None
 
 

@@ -27,6 +27,7 @@ with app.setup:
         read_encounter_table,
         read_intermediate,
         read_table,
+        resolve_columns,
         resolve_table_path,
         table_schema,
         write_intermediate,
@@ -140,7 +141,7 @@ def read_optional(cfg, con, table, columns, encounter_map, where=None, optional=
         path = resolve_table_path(cfg.data_directory, table)
     except FileNotFoundError:
         return None, f"CLIF table '{table}' not found: its values are missing"
-    missing = [c for c in columns if c not in table_schema(con, path)]
+    missing = [c for c in columns if c not in resolve_columns(table_schema(con, path), columns)]   # any letter case
     if missing:
         return None, f"CLIF table '{table}' lacks {missing}: its values are missing"
     if patient_ids is not None:
