@@ -209,8 +209,9 @@ def test_03a_vasopressor_patients_and_07b_exposed_patients_are_linked():   # PHI
 
 # ---- Paths found in the first real-run review, 2026-12-10 (invented numbers) --------------------
 
-def _funnel_small_last_exclusion():
-    """A funnel whose last exclusion is 1-10, so protection hides the cohort size (296)."""
+def _funnel_small_last_exclusion(final="296"):
+    """A funnel whose last exclusion is 1-10 (300 - 296 = 4). final="—": the cohort size is hidden instead of the
+    step before it, as in the flow table of an earlier kit."""
     return pd.DataFrame({"Step": ["All encounters (linked hospitalizations count once)",
                                   "  excluded: no cardiac-arrest code or no ED visit",
                                   "Likely OHCA (cardiac-arrest code + ED visit)", "  excluded: age under 18 or missing",
@@ -218,12 +219,23 @@ def _funnel_small_last_exclusion():
                                   "  excluded: not the patient's first qualifying encounter",
                                   "First qualifying encounter per patient", "  excluded: sex missing",
                                   "  excluded: outcome unknown", "FINAL analytic cohort"],
-                         "Encounters": ["1,000", "600", "400", "0", "400", "60", "340", "40", "300", "0", "—", "296"]})
+                         "Encounters": ["1,000", "600", "400", "0", "400", "60", "340", "40", "300", "0", "—", final]})
+
+
+@pytest.mark.parametrize("across", [False, True])
+def test_the_flow_chart_keeps_the_final_cohort_size(across):
+    """Later tables show the cohort size anyway, so hiding it in 01b (and its figure 01c) would protect nothing."""
+    out = outputs.protect_tables({"01b_cohort_funnel": _funnel_small_last_exclusion()}, across_tables=across)
+    steps = out["01b_cohort_funnel"].set_index("Step")["Encounters"]
+    assert steps["FINAL analytic cohort"] == "296"
+    assert steps["First qualifying encounter per patient"] == "—"                      # 300 - 296 = 4
+    assert steps["  excluded: not the patient's first qualifying encounter"] == "—"    # 340 - 40 = 300
+    assert (steps == "—").sum() == 3 and not audit_tables(out)                         # and the 4 itself
 
 
 def test_disposition_percentages_go_when_the_cohort_size_is_hidden():
-    funnel = protect_tables({"01b_cohort_funnel": _funnel_small_last_exclusion()})
-    assert funnel["01b_cohort_funnel"].iloc[-1]["Encounters"] == "—"        # 300 - 296 = 4 otherwise
+    funnel = {"01b_cohort_funnel": _funnel_small_last_exclusion(final="—")}
+    assert not audit_tables(funnel)
     cats = pd.Series(["Expired"] * 150 + ["Home"] * 100 + ["Hospice"] * 30 + ["Skilled Nursing Facility (SNF)"] * 12
                      + ["Other"] * 4)                                          # 296 patients
     d = disposition_shared(cats)
@@ -239,7 +251,7 @@ def test_disposition_percentages_go_when_the_cohort_size_is_hidden():
 
 
 def test_two_sums_linked_through_the_hidden_cohort_size_do_not_give_back_a_small_group():
-    funnel = protect_tables({"01b_cohort_funnel": _funnel_small_last_exclusion()})   # cohort size 296 hidden
+    funnel = {"01b_cohort_funnel": _funnel_small_last_exclusion(final="—")}          # cohort size 296 hidden
     exclusions = pd.DataFrame({"Reason": ["Final analytic cohort", "Missing time zero or discharge/death time",
                                           "Discharge/death before time zero", "Recorded stay over 365 days",
                                           "Total excluded", "Valid survival time (used in 05b, 05f and 07)"],

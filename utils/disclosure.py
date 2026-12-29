@@ -30,9 +30,10 @@ How it works
     calculated (a decision of 2026-12-12; the PHI audit had suggested flagging any range within 1-10).
   * For each problem it hides the cheapest shown cell that breaks the derivation (lowest
     priority, then smallest value; totals such as the cohort size are never hidden), and
-    starts again until no problem is left. Pinned cells (figure 09m's, see utils/disclosure_specs.py) are
-    hidden only when no other shown cell on the derivation can be: the engine then hides other cells of the
-    same notebook instead, over as many rounds as it takes, even if that means more than one.
+    starts again until no problem is left. Pinned cells (figure 09m's and 01b's final cohort, see _pin
+    in utils/disclosure_specs.py) are hidden only when no other shown cell on the derivation can be:
+    the engine then hides other cells of the same notebook instead, over as many rounds as it takes,
+    even if that means more than one.
 
 One mark for every hidden cell (this study's rule, see utils/outputs.py): a count of 1-10 and a
 cell hidden for protection both read "—", so a reader cannot tell which hidden cells are small.
@@ -101,7 +102,7 @@ class Cell:
     priority: int = 1                   # higher = hide only if nothing cheaper breaks the derivation
     links: list = field(default_factory=list)   # other (table, row, column) cells blanked with this one
     denom: object = None                # a % cell: its denominator cell (see Grid._never_zero)
-    pinned: bool = False                # hidden only when no unpinned cell on the derivation can be (09m)
+    pinned: bool = False                # hidden only when no unpinned cell on the derivation can be (_pin)
 
 
 @dataclass

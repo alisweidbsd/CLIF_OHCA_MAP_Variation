@@ -250,6 +250,7 @@ def _funnel(g, name, df, label_col, count_col, final_prefix):
     final = _first(df, label_col, final_prefix)
     enc = {i: g.count(name, i, count_col, priority=KEEP if i in (final, mains[0]) else MAIN, nan="none")
            for i in mains}
+    _pin(g, enc.get(final))      # the cohort size, which later tables show too: hide the steps before it instead
     excl = {k: [g.count(name, j, count_col, nan="none") for j in df.index if mains[k - 1] < j < mains[k] and is_excl[j]]
             for k in range(1, len(mains))}
     link = {k: g.hidden() for k in excl if not excl[k]}      # a step with no listed exclusion
@@ -1236,7 +1237,8 @@ def _map_block(g, pub, group: str, block):
 
 
 def _pin(g: Grid, cell) -> None:
-    """Figure 09m first: hide this cell only when no other cell on the derivation can be hidden instead."""
+    """Hide this cell only when no other cell on the derivation can be hidden instead (figure 09m's cells, and the
+    final cohort of 01b and its flow chart 01c)."""
     if cell is not None and g.cells[cell].where is not None:
         g.cells[cell].pinned = True
 
