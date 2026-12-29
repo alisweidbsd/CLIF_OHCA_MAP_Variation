@@ -94,8 +94,9 @@ def _():
     (Died, Home, Facility or other, Hospice). A rank-test P only when every group it compares has 11 or more
     patients with a value (*kit change 2026-12-12*: from fewer it says something about those few values).
 
-    **Small cells.** Counts under 11 hidden; complementary suppression across 08a, 08b and the earlier
-    tables (e.g. Home and Hospice are also rows of 06c). A median from fewer than 11 patients is hidden.
+    **Small cells.** Counts under 11 hidden; complementary suppression over 08a and 08b together (with
+    `protect_across_tables` also with the earlier tables: e.g. Home and Hospice are also rows of 06c).
+    A median from fewer than 11 patients is hidden.
 
     **Inputs.** `intermediate/cohort, encounter_map, time_zero, comorbidities, hourly_map,
     hourly_nee, pressor_events .parquet`; CLIF `labs`, `patient_assessments`, `respiratory_support`, `code_status`

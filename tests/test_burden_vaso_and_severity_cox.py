@@ -211,7 +211,7 @@ def test_09n_at_72_h_has_the_patients_of_09e_s_main_vasopressor_model():
 def test_severity_forest_shows_patients_of_the_original_model_and_d2_reads_it(tmp_path):
     from utils.figures import severity_forest
     base = _lm(B07_ROWS)
-    t = _lm(_models(24, "380", "80", "340", "55", "200") + _models(72, "—", "—", "250", "34", "150"))
+    t = _lm(_models(24, "380", "80", "340", "50", "200") + _models(72, "—", "—", "250", "34", "150"))
     t.loc[t["Exposure"].str.startswith("Mean MAP"), ["HR", "95% CI low", "95% CI high"]] = np.nan
     t.loc[t["Exposure"].str.startswith("Mean MAP"), "Note"] = "not fitted: needs >= 80 deaths"
     fig = severity_forest(t, base, footnote="Note. {counts}End.")
@@ -225,6 +225,32 @@ def test_severity_forest_shows_patients_of_the_original_model_and_d2_reads_it(tm
     bad = tmp_path / "X_09o_bad.svg"
     bad.write_text("<svg><text>5 of 400</text><text>380 of 400</text><text>% of 12 hours</text></svg>")
     assert d2.figure_counts(bad) == ["5 of 4"]
+    bad.write_text("<svg><text>395 of 400</text><text>1,389 of 1,400</text><text>1,390 of 1,400</text><text>80 of 80</text></svg>")
+    assert d2.figure_counts(bad) == ["395 of 400", "1,390 of 1,400"]               # the 5 and the 10 left out
+
+
+def test_figure_09o_protects_the_two_tables_it_shows_side_by_side(tmp_path):   # each is protected by itself (2026-12-28)
+    from utils.figures import severity_forest
+    from utils.outputs import protect_side_by_side
+    from utils.outputs import protect_tables as protect_shared
+    base = _lm(B07_ROWS)
+    raw = _lm(_models(24, "395", "79", "340", "54", "200") + _models(72, "250", "45", "220", "33", "120"))
+    t = protect_shared({N09: raw}, {"landmark_hours": (24, 72)}, {B07: base}, across_tables=False)[N09]
+    assert t.equals(raw)                                                           # 09n by itself has nothing to hide
+    drawn, shown_base = protect_side_by_side(N09, t, B07, base, (24, 72))
+    assert shown_base is base and t.equals(raw)                                    # the shared tables stay as they are
+    svg, unprotected = tmp_path / "X_09o_fig.svg", tmp_path / "X_09o_unprotected.svg"
+    for path, table in ((svg, drawn), (unprotected, t)):
+        fig = severity_forest(table, shown_base, footnote="Note. {counts}End.")
+        fig.savefig(path)
+        plt.close(fig)
+    d2 = _d2()
+    assert d2.figure_counts(unprotected) == ["395 of 400", "79 of 80"] * 2 and d2.figure_counts(svg) == []
+    assert "— of 400" in svg.read_text(encoding="utf-8")
+    # 07b by itself gives a small count away (400 - 395 without a MAP hour): nothing in 09n can stop that, so no "of N"
+    leaking = _lm(_models(24, "400", "80", "395", "80", "200") + _models(72, "300", "60", "270", "45", "150"))
+    assert protect_side_by_side(N09, t, B07, leaking, (24, 72)) == (t, None)
+    assert protect_side_by_side(N09, t, B07, None, (24, 72)) == (t, None)          # no 07b to show it next to
 
 
 def test_burden_vaso_figure_draws_hidden_cells_as_gaps():

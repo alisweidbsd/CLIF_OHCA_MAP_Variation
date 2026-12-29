@@ -97,6 +97,9 @@ class StudyConfig:
     # Notebook 00 stops when the study's timestamp columns are stored differently (some with a time
     # zone, some without). true = the site has checked each column and the mix is right.
     allow_mixed_timestamp_storage: bool = False
+    # Small cells: False = each shared table is protected by itself (user decision 2026-12-28), so a count of 1-10 can
+    # often be worked out by combining tables; True = all shared tables together, for a site whose rules ask for it.
+    protect_across_tables: bool = False
     # Output folders for test / sensitivity runs; None = the standard folders under output/.
     final_dir_override: Path | None = None
     intermediate_dir_override: Path | None = None
@@ -180,6 +183,7 @@ class StudyConfig:
             "sensitivity_thresholds_mmhg": list(self.sensitivity_thresholds_mmhg),
             "sensitivity_carry_forward_h": self.sensitivity_carry_forward_h,
             "allow_mixed_timestamp_storage": self.allow_mixed_timestamp_storage,
+            "protect_across_tables": self.protect_across_tables,
         }
 
 
@@ -239,6 +243,9 @@ def load_config(path: Path | str | None = None, overrides: dict | None = None) -
 def _build(raw: dict) -> StudyConfig:
     cap = raw.get("nee_max_carry_forward_h")
     ed_icu = raw.get("max_ed_to_icu_h", 24)
+    across = raw.get("protect_across_tables", False)
+    if not isinstance(across, bool):      # "true" in quotes must not quietly mean false: it is a privacy setting
+        raise ValueError(f"protect_across_tables must be true or false, without quotes, got {across!r}")
     return StudyConfig(
         site_name=str(raw["site_name"]).strip(),
         data_directory=Path(raw["data_directory"]).expanduser(),
@@ -262,6 +269,7 @@ def _build(raw: dict) -> StudyConfig:
         sensitivity_thresholds_mmhg=tuple(float(v) for v in raw.get("sensitivity_thresholds_mmhg", (75, 85))),
         sensitivity_carry_forward_h=float(raw.get("sensitivity_carry_forward_h", 12)),
         allow_mixed_timestamp_storage=raw.get("allow_mixed_timestamp_storage", False) is True,
+        protect_across_tables=across,
         final_dir_override=_project_path(raw.get("final_dir")),
         intermediate_dir_override=_project_path(raw.get("intermediate_dir")),
     )

@@ -7,6 +7,7 @@ with app.setup:
     import marimo as mo
     import pandas as pd
 
+    from utils.characteristics import zero_map_missing
     from utils.clif_io import read_intermediate
     from utils.config import load_config
     from utils.figures import forest_figure
@@ -45,7 +46,7 @@ def _():
     the 72 h MAP-model patients (alive and in hospital at 72 h, at least one MAP hour in 0–72 h);
     burden = % of the 72 hours with hourly MAP < 65 mmHg (hours without MAP count as not
     hypotensive). Survival to hospital discharge (any time, not only to day 30) per burden bin, with
-    a Wilson 95% CI. Written in the same protection run as 07a / 07b, because these counts are linked.
+    a Wilson 95% CI. With `protect_across_tables`, protected together with 07a / 07b: these counts are linked.
 
     **Inputs.** `intermediate/cohort, comorbidities, hourly_map, hourly_nee, survival .parquet`.
 
@@ -123,13 +124,18 @@ def _(cfg, covariates, hmap, hnee, surv):
 
 
 @app.cell
-def _(burden, cfg, exclusions, hazard_ratios):
-    # One protection run: 07a, 07b and 07d share patients (07d = the 72 h MAP-model patients).
+def _(burden, cfg, exclusions, hazard_ratios, hmap, hnee, survived):
+    # Each table is protected by itself. With protect_across_tables: one protection run, as 07a, 07b and 07d share
+    # patients (07d = the 72 h MAP-model patients), with the earlier tables and the zeros below (unused otherwise).
+    # 08b comes later and always shows its zeros: if no patient who died lacks an early MAP value, the MAP and NEE
+    # models have the same deaths, so when one of the two numbers has to be hidden both have to be. Told of those
+    # zeros now, this run hides both; otherwise notebook 08 has nothing left to hide and stops ("Cannot protect").
+    _zeros = zero_map_missing(hmap, hnee, survived, cfg.hypotension_threshold_mmhg)
     tables, _written = write_tables(cfg, {
         "07a_landmark_exclusions": exclusions,
         "07b_cox_hazard_ratios": hazard_ratios,
         "07d_survival_by_hypotension_burden": burden,
-    }, public={"landmark_hours": cfg.landmark_hours}, context=published_tables(cfg, before="07"))
+    }, public={"landmark_hours": cfg.landmark_hours, **_zeros}, context=published_tables(cfg, before="07"))
     _written += save_figure(cfg, forest_figure(tables["07b_cox_hazard_ratios"], cfg.cox_horizon_days,
                                                cfg.min_events_per_term), "07c_cox_forest")
     update_manifest(cfg, "07_cox_landmark", _written)

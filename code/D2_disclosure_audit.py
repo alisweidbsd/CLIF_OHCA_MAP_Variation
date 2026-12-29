@@ -9,11 +9,14 @@
 
 Reads ONLY the aggregate files that are meant to be shared (never patient-level data):
   * every CSV: a count of 1-10 shown outright (the write-time check, run again);
-  * all CSVs of a part as ONE grid (utils/disclosure_specs.py): a count of 1-10 a reader could work
-    out by combining tables (e.g. the cohort size in 01b minus the other cells of 05a). The D1 part
-    is audited together with the main-study part, because a reader of the bundle sees both;
+  * every CSV by itself (utils/disclosure_specs.py; 00a-00d count as one, and 08a with 08b): a count of
+    1-10 a reader of that table could work out (e.g. the cohort size minus the other cells of 05a). NOT
+    what several tables give away together, unless the site ran with "protect_across_tables": true (the
+    run manifest says so; kits before that setting always protected them so): then all CSVs of a part are
+    ONE grid, the D1 part together with the main-study part, because a reader of the bundle sees both;
   * every SVG figure: the text drawn on it ("n = 5", "patients 7", "7 (3.5%)", and in the table
-    figures 04b / 06f any cell that is a bare count) must not show a count of 1-10;
+    figures 04b / 06f any cell that is a bare count) must not show a count of 1-10, nor two counts that
+    differ by one ("700 of 706", 09o);
   * every file: of a type the kit writes (csv, svg, png, html, json, md) and written by the latest run
     (an older kit version's file would not be audited);
   * every part: ONE site prefix and ONE complete run (a run manifest with an entry for every notebook
@@ -26,7 +29,8 @@ Reads ONLY the aggregate files that are meant to be shared (never patient-level 
     fails. Files the operating system adds (.DS_Store, Thumbs.db, desktop.ini, a Mac zip's
     __MACOSX/ and ._ files) hold no study data: they get a note to delete them, not a failure.
 Prints to the terminal only, and only WHERE a problem is, never the value (a site may paste the
-output into an e-mail). A folder passes when it prints "no shown or derivable counts of 1-10".
+output into an e-mail). A folder passes when it prints "no shown or derivable counts of 1-10", with
+how its tables were checked: each by itself, or all together.
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ from pathlib import Path
 import pandas as pd
 
 from utils.config import OUTPUT_PARTS
-from utils.disclosure_specs import audit_tables
+from utils.disclosure_specs import audit_tables, table_units
 from utils.outputs import ID_COLUMN_NAMES, small_cell_violations, violation_columns
 
 if hasattr(sys.stdout, "reconfigure"):   # ✔ / ✖ / ■ print on Windows consoles and log files too
@@ -56,12 +60,14 @@ _CODE = re.compile(r"^[A-Za-z0-9]+_((?:\d{2}|D\d)[a-z]?)_")
 # "n = ..." when it has no original model to show)
 _FIG_COUNT = re.compile(r"(?:\bn\s*=\s*|\bpatients\s+|\bdeaths\s+)(\d[\d,]*)(?![\d.])|(?<![\d.,])(\d[\d,]*)\s*\(\d+(?:\.\d+)?%\)"
                         r"|(?<![\d.,])(\d[\d,]*)\s+of\s+(?:\d|—)", re.I)
+# "700 of 706" (09o shows 09n's counts next to 07b's): what is left out is a count too.
+_FIG_PAIR = re.compile(r"(?<![\d.,])(\d[\d,]*)\s+of\s+(\d[\d,]*)")
 # Figures drawn as tables: a text element that is only a whole number is a count there.
 TABLE_FIGURES = ("04b", "06f")
 _BARE_INT = re.compile(r"^\s*(\d[\d,]*)\s*$")
 _TEXT_ELEMENT = re.compile(r"<text\b[^>]*>(.*?)</text>", re.S)
 SHARED_TYPES = {".csv", ".svg", ".png", ".html", ".json", ".md"}
-PART_TYPES = {".csv", ".svg"}                    # a folder holding these is a part, audited as one grid
+PART_TYPES = {".csv", ".svg"}                    # a folder holding these is a part
 # Allowed outside the part folders: the guide run_all.py writes next to the parts, and the note that
 # ships in coordinating_center/site_outputs/.
 BUNDLE_FILES = {"README_outputs.md", "README.md"}
@@ -110,6 +116,8 @@ def figure_counts(svg: Path) -> list[str]:
     text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
     hits = [m.group(0) for m in _FIG_COUNT.finditer(text)
             if 1 <= int((m.group(1) or m.group(2) or m.group(3)).replace(",", "")) <= 10]
+    hits += [m.group(0) for m in _FIG_PAIR.finditer(text)
+             if 1 <= int(m.group(2).replace(",", "")) - int(m.group(1).replace(",", "")) <= 10]
     m = _CODE.match(svg.name)
     if m and m.group(1) in TABLE_FIGURES:
         for element in _TEXT_ELEMENT.findall(raw):
@@ -138,6 +146,19 @@ def unexpected_files(folder: Path) -> list[str]:
     return out
 
 
+def used(folder: Path, setting: str) -> list:
+    """The values of a study setting in the folder's run manifest(s), one per notebook that recorded it."""
+    entries = [e for m in _files(folder, "*_run_manifest.json")
+               for e in json.loads(m.read_text(encoding="utf-8")).values()]
+    return [e["settings"][setting] for e in entries if setting in e.get("settings", {})]
+
+
+def across_tables(folder: Path) -> bool:
+    """Audit this part's tables together (True) or each by itself (False): as its run protected them. Kits before
+    the setting protected across tables, and without a manifest the stricter check applies."""
+    return set(used(folder, "protect_across_tables")) != {False}
+
+
 def run_problems(folder: Path) -> list[str]:
     """A part folder must hold ONE site's files from ONE complete run (PHI audit 2026-12-12): one site prefix, a
     run manifest with an entry for every notebook that writes to this part, and every file the manifest lists.
@@ -153,6 +174,8 @@ def run_problems(folder: Path) -> list[str]:
         out.append("no run manifest (<SITE>_run_manifest.json): the audit cannot tell which run wrote these files. "
                    "Run run_all.py again")
         return out
+    if len({v for part in (folder, folder.parent / MAIN_PART) for v in used(part, "protect_across_tables")}) > 1:
+        out.append("the notebooks ran with different protect_across_tables settings: run run_all.py again from the start")
     names = {f.name for f in files}
     for m in manifests:
         entries = json.loads(m.read_text(encoding="utf-8"))
@@ -261,9 +284,9 @@ def main(folders: list[Path]) -> int:
         if not tables and not svgs:
             continue
         checked += 1
-        context = {}
+        across, context = across_tables(folder), {}
         main_part = folder.parent / MAIN_PART
-        if folder.name != MAIN_PART and main_part.is_dir():
+        if across and folder.name != MAIN_PART and main_part.is_dir():
             context = load_folder(main_part)          # what a reader of the same bundle already knows
         print(f"\n■ {_shown(folder)}  ({len(tables)} tables, {len(svgs)} figures"
               + (f"; audited with the {len(context)} main-study tables" if context else "") + ")")
@@ -281,9 +304,11 @@ def main(folders: list[Path]) -> int:
                 print(f"  [{name}] {len(shown_small)} shown count(s) of 1-10 in column(s) "
                       f"{violation_columns(shown_small)}")
                 found += len(shown_small)
-        for line in audit_tables({**context, **tables}):   # worked out by combining tables
-            print(f"  [grid] {line}")
-            found += 1
+        landmarks = sorted({int(h) for hours in used(folder, "landmark_hours") for h in hours})
+        for unit in [{**context, **tables}] if across else table_units(tables):     # worked out from what is shown
+            for line in audit_tables(unit, {"landmark_hours": landmarks} if landmarks else None):
+                print(f"  [grid] {line}")
+                found += 1
         for svg in svgs:
             hits = figure_counts(svg)
             if hits:
@@ -292,7 +317,8 @@ def main(folders: list[Path]) -> int:
         for line in unexpected_files(folder):
             print(f"  [file] {line}")
             found += 1
-        print("  ✔ no shown or derivable counts of 1-10" if not found else f"  ✖ {found} problem(s)")
+        scope = "all tables together" if across else "each table by itself"
+        print(f"  ✔ no shown or derivable counts of 1-10 ({scope})" if not found else f"  ✖ {found} problem(s)")
         bad += found
     if not checked and not bad:
         print("✖ No shared tables found to audit in: " + ", ".join(str(f) for f in folders))

@@ -81,6 +81,16 @@ def test_mixed_timestamp_storage_is_refused_unless_the_site_allows_it(make_cfg):
     assert make_cfg(allow_mixed_timestamp_storage="yes").allow_mixed_timestamp_storage is False   # only true
 
 
+def test_each_table_is_protected_by_itself_unless_the_site_asks_for_more(make_cfg):   # user decision 2026-12-28
+    assert make_cfg().protect_across_tables is False
+    strict = make_cfg(protect_across_tables=True)
+    assert strict.protect_across_tables is True
+    assert strict.public_settings()["protect_across_tables"] is True      # in the run manifest, where D2 reads it
+    for unclear in ("true", "yes", 1, None):                              # a privacy setting never quietly means false
+        with pytest.raises(ValueError, match="protect_across_tables must be true or false"):
+            make_cfg(protect_across_tables=unclear)
+
+
 def test_env_var_selects_another_config_file(make_cfg, tmp_path, monkeypatch):
     make_cfg(site_name="ENVSITE")
     monkeypatch.setenv(ENV_CONFIG_PATH, str(tmp_path / "config.json"))

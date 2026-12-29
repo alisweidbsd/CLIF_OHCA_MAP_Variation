@@ -7,7 +7,7 @@ hidden, and returns the protected tables. Notebooks call it through utils.output
 
 Study-wide counts link the tables of different notebooks: the cohort size N is the last row of
 01b, the N row of 04a, the first row of 05a and 05f and the Total of 06c. Each such count is ONE
-cell of the grid (`_shared`), so a reader who combines tables is modelled too:
+cell of the grid (`_shared`), so a reader who combines tables can be modelled too:
     N          cohort size                 01b, 01d (sources of time zero), 04a, 05a, 05f, 06c, D1b
     N_died     in-hospital deaths          04a, 06c ('Expired')
     N_valid    valid survival time         05a, 05b (time zero; and died + discharged + still at each time), 07a
@@ -67,8 +67,15 @@ MAP value in the block (lmap_72_*).
 And unseen ones that tie them together (spec_links): deaths among valid / invalid survival times,
 in-hospital deaths among those kept at L (by day 30 and later, with and without MAP). Counts are
 never negative, which the engine also uses (utils/disclosure.py).
+By default (user decision 2026-12-28) every table is protected, and audited by D2, by itself (`table_units`; 00a-00d
+count as one table, and so do 08a and 08b): the links above then only join counts within one table. A count of 1-10
+can often still be worked out by combining tables. The rest of this paragraph is for a site that sets
+protect_across_tables = true:
 Each notebook protects its own tables with the tables of the earlier notebooks as fixed context
 (they are already written: `context`), and D2 re-audits each finished folder as one grid.
+Counts of a later table that an earlier notebook must allow for are passed to it (`public`): the 72 h counts of 07b
+to notebook 05, and the zeros of 08b's missing-MAP rows to notebook 07 (a zero is always shown, so notebook 08 could
+not hide it; site report, 2026-12-28).
 
 Scope: every table with counts, record counts included (user decision 2026-12-12: 00a-00d, 03a records,
 D1a and D1c-D1e are protected like the patient tables). Only the hourly tables (06a, 06b) keep the primary
@@ -1825,6 +1832,24 @@ def build_grid(tables: dict[str, pd.DataFrame], public: dict | None = None,
         if cell.kind == "median" and cell.state == PRIMARY and (published or cell.where[0] in context):
             cell.state = MASKED
     return g
+
+
+# Tables that count as one when each table is protected by itself, because the numbers of one are parts or percentages
+# of a total that another shows: 00b's % filled, 00c's categories and 00d's years are of the rows in 00a (two columns of
+# one CLIF table in 00c even give each other's hidden category without 00a); 08b's % are of the N row of 08a.
+ONE_TABLE = (("00a", "00b", "00c", "00d"), ("08a", "08b"))
+
+
+def table_units(tables: dict[str, pd.DataFrame]) -> list[dict[str, pd.DataFrame]]:
+    """The tables as the units that are protected and audited by themselves (setting protect_across_tables = false):
+    one table each, except the groups of ONE_TABLE."""
+    def unit(name):
+        return next((group for group in ONE_TABLE if any(re.search(rf"(^|_){c}_", name) for c in group)), name)
+
+    out: dict = {}
+    for name, df in tables.items():
+        out.setdefault(unit(name), {})[name] = df
+    return list(out.values())
 
 
 def protect_tables(tables: dict[str, pd.DataFrame], public: dict | None = None,

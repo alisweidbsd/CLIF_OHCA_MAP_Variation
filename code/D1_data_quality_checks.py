@@ -59,8 +59,8 @@ def _():
     | `D1e_same_time_records.csv` | records at the same time for one patient and drug (#12, open question E) |
     | `D1f_rate_carry_forward.csv` | how old the carried-forward rate is in hours with a running vasopressor (open question C) |
 
-    Records are counts of measurements, not of people; patient counts are protected together with
-    the main-study tables (00–07), because a reader of the bundle sees both.
+    Records are counts of measurements, not of people. With `protect_across_tables`, these tables are
+    protected together with the main-study tables, because a reader of the bundle sees both.
 
     **Inputs.** `intermediate/cohort, encounter_map, time_zero, hourly_map .parquet` (01, 03);
     CLIF `vitals`, `medication_admin_continuous` for the cohort's encounters.
@@ -226,7 +226,7 @@ def _(cfg, cohort, med, t0, weights):
 
 @app.cell
 def _(carry_forward, cfg, map_by_name, map_source, mar_actions, pressor_units, same_time):
-    # Protected together with every main-study table (a reader of the bundle sees both).
+    # With protect_across_tables: together with every main-study table (a reader of the bundle sees both).
     _, _written = write_tables(cfg, {
         "D1a_map_records_by_name": map_by_name,
         "D1b_patients_by_map_source": map_source,
