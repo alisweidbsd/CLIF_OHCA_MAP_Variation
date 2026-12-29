@@ -136,8 +136,10 @@ if (-not (Test-Path config/config.json)) { Copy-Item config/config_template.json
 ```
 
 Then edit `site_name`, `data_directory` and `timezone` in `config/config.json` (every setting is
-explained in the file). Use a code editor such as VS Code or Notepad, not TextEdit or Word, which
-can replace straight quotes with curly ones and break the file.
+explained in the file). If your site does not allow that a count under 11 can be worked out by
+putting several shared tables side by side, also set `"protect_across_tables": true` ("Privacy and
+small cells"). Use a code editor such as VS Code or Notepad, not TextEdit or Word, which can replace
+straight quotes with curly ones and break the file.
 
 **3. Run everything in order, then the disclosure audit** (a few minutes):
 
@@ -292,9 +294,10 @@ Each rule is documented next to its code in `utils/hemodynamics.py`, `utils/surv
 ## Study settings
 
 The study settings are the same at every site. Apart from the site settings in `config/config.json`
-(`site_name`, `data_directory`, `timezone`, and `map_exclude_name_regex` or
-`allow_mixed_timestamp_storage` when D1a or 00b call for it), keep the template's values unless the
-coordinating center asks otherwise. "—" in the Config key column = fixed in the code.
+(`site_name`, `data_directory`, `timezone`, `protect_across_tables` when your site's rules on small
+counts call for it, and `map_exclude_name_regex` or `allow_mixed_timestamp_storage` when D1a or 00b
+do), keep the template's values unless the coordinating center asks otherwise. "—" in the Config key
+column = fixed in the code.
 
 | Setting | Value | Config key | Where to look |
 |---|---|---|---|
@@ -320,23 +323,36 @@ coordinating center asks otherwise. "—" in the Config key column = fixed in th
 | Sensitivity thresholds | MAP < 75 and < 85 mmHg | `sensitivity_thresholds_mmhg` | 09e |
 | Carry-forward limit (sensitivity analysis) | 12 h | `sensitivity_carry_forward_h` | 09e |
 | Subgroup | prior hypertension yes / no, with an interaction p | — | 09e |
+| Small-cell protection | each shared table by itself; `true` = all shared tables together | `protect_across_tables` | "Privacy and small cells" |
 
 ## Privacy and small cells
 
 - Every shared count is 0 or ≥ 11. A count of 1–10 shows as "—", and so does a statistic computed
   from fewer than 11 patients.
-- **Complementary suppression** (`utils/disclosure.py`, `utils/disclosure_specs.py`). Before a
-  notebook writes its tables, it plays the reader: it combines this notebook's tables with the
-  earlier notebooks' shared tables (e.g. the cohort size in 01b minus the other rows of 05a), also
-  through a hidden total two tables share (01b's first-encounter count minus 05a's valid survival
-  time, with the cohort size hidden in both). It then hides the fewest extra cells so that no count
-  of 1–10 can be worked out. A notebook is told beforehand what a later one will show where that
-  matters: 05 the 72 h counts of 07b, and 07 the zeros of 08b's missing-MAP rows (a zero is always shown).
-- **Linked tables.** The patients kept at each landmark are one set of counts split by MAP hour (at
-  72 h also MAP values in both windows), outcome and severity values, so 07b, 09e and 09n are linked
-  cell by cell, also across the 24 h and 72 h landmarks; 08a and 08b are linked to them. Only relations
-  the code makes true are used: day-2 values of patients who left before 24 h and MAP recorded after
-  discharge are not tied to them, so they cannot stop the audit at a site.
+- **Complementary suppression, one table at a time** (`utils/disclosure.py`,
+  `utils/disclosure_specs.py`). Before a notebook writes a table, it plays a reader of that table
+  (e.g. the cohort size minus the other rows of 05a) and hides the fewest extra cells so that no
+  count of 1–10 can be worked out from it. Two groups count as one table, because one shows the
+  totals of the other: 00a–00d, and 08a with 08b.
+- **What this does not prevent.** A count of 1–10 that is hidden in one table can often be worked
+  out by putting several shared tables side by side (e.g. the patients of 05b minus those kept and
+  those who died before 72 h in 07a = those discharged alive before 72 h). Kits from before
+  2026-12-28 prevented that too, but hid more cells (at invented test sites two to three times as
+  many in 05b, 07a and 07b) and could stop a run with `Cannot protect`.
+- **The stricter rule.** If your site's rules do not allow that, set `"protect_across_tables": true`
+  in `config/config.json` and run `run_all.py` from the start. Each notebook then combines its
+  tables with the earlier notebooks' shared tables (e.g. the cohort size in 01b minus the other rows
+  of 05a), also through a hidden total two tables share (01b's first-encounter count minus 05a's
+  valid survival time, with the cohort size hidden in both), and the audit reads all tables
+  together. More cells are hidden, and notebook 09 can take much longer. A notebook is told
+  beforehand what a later one will show where that matters: 05 the 72 h counts of 07b, and 07 the
+  zeros of 08b's missing-MAP rows (a zero is always shown).
+- **Linked tables** (the stricter rule). The patients kept at each landmark are one set of counts
+  split by MAP hour (at 72 h also MAP values in both windows), outcome and severity values, so 07b,
+  09e and 09n are linked cell by cell, also across the 24 h and 72 h landmarks; 08a and 08b are
+  linked to them. Only relations the code makes true are used: day-2 values of patients who left
+  before 24 h and MAP recorded after discharge are not tied to them, so they cannot stop the audit
+  at a site.
 - **One mark.** Every hidden cell shows the same mark, so a reader cannot tell which hidden cells are
   small. A P value, % or CI that goes with a hidden cell reads "—" too, whatever the reason it is hidden;
   an empty cell means only that the value does not apply (e.g. no patient in a group). D2 flags an empty
@@ -349,33 +365,38 @@ coordinating center asks otherwise. "—" in the Config key column = fixed in th
   level is listed only when a patient has it, and Table 1 is built only with a survivor and a death.
 - **Medians.** A median is shown only from 11 or more patients with a value, so a shown median says its
   count is ≥ 11, and a hidden one that it is under 11. The engine works out the range of every nearby
-  count from that (08a with 08b; 09a / 09j / 09l with 07a / 07b) and hides a median or a count when a range
-  leaves a single value of 1–10.
+  count from that (08a with 08b; with the stricter rule also 09a / 09j / 09l with 07a / 07b) and hides a
+  median or a count when a range leaves a single value of 1–10.
 - **Percentages and CIs.** A % or a Wilson CI of a hidden count is hidden with it (07d bins, 09g
   curves: without censoring, a few days of % and CI give the number of patients back). D2 reports any
   such cell still shown.
-- **Range check.** After the quick checks, the engine works out, over all tables at once, the lowest
-  and highest value of every count a reader cannot see that fits everything shown (every sum, counts
-  are never negative, a hidden count is never 0, the medians, and the ranges a rounded % gives). A
-  count whose lowest and highest value are the same number of 1–10 can be calculated, and is hidden
-  against. Knowing only that a group has 1–10 patients is what a "—" says anyway, and is not flagged:
-  that cannot be avoided whenever a column of 11–20 patients is split into two hidden cells. When the
-  shown numbers do not fit together, the check cannot run and D2 fails.
-- **Record counts too.** Rows per table and per category (00a–00d), the record steps of 03a and the D1
-  record tables are protected like patient counts, and linked to each other (03a's vasopressor records
-  = D1c's rows = D1d's rows; per drug, D1c's rate-0 rows = D1d's rate-0 rows). 00c and D1a list their
-  rows alphabetically, not by count: the place of a hidden row would tell its size.
+- **Range check.** After the quick checks, the engine works out, over the whole table at once (all
+  tables with the stricter rule), the lowest and highest value of every count a reader cannot see
+  that fits everything shown (every sum, counts are never negative, a hidden count is never 0, the
+  medians, and the ranges a rounded % gives). A count whose lowest and highest value are the same
+  number of 1–10 can be calculated, and is hidden against. Knowing only that a group has 1–10
+  patients is what a "—" says anyway, and is not flagged: that cannot be avoided whenever a column
+  of 11–20 patients is split into two hidden cells. When the shown numbers do not fit together, the
+  check cannot run and D2 fails.
+- **Record counts too.** Rows per table and per category (00a–00d), the record steps of 03a and the
+  D1 record tables are protected like patient counts, and with the stricter rule linked to each
+  other (03a's vasopressor records = D1c's rows = D1d's rows; per drug, D1c's rate-0 rows = D1d's
+  rate-0 rows). 00c and D1a list their rows alphabetically, not by count: the place of a hidden row
+  would tell its size.
 - **No exceptions for counts.** The hourly tables show no patient counts, and 05b is an outcome-status
   table, not a Kaplan-Meier table, so no numbers at risk are shared. Still out of scope: what a
   statistical model could narrow down (e.g. a rank-test P value of a continuous row) or the value of a
   median rather than the number of patients behind it: the engine checks sums and ranges.
 - **Figures** are drawn from the protected tables (SVG + PNG), so they show only shared numbers; D2
-  reads the text of every SVG.
+  reads the text of every SVG. 09o shows counts of two tables side by side (09n's "of" 07b's), so for
+  the figure the two are always protected together, and it can hide a number that 09n shows.
 - Every table is checked again when it is written, and a table with an ID column is refused.
   `D2_disclosure_audit.py` re-reads every shared CSV and the text of every SVG figure, in every part
   folder at any depth, and fails on any other file outside the part folders (only
   `README_outputs.md` belongs there). It must print "no shown or derivable counts of 1-10" for every
-  part.
+  part, followed by how the tables were checked: "(each table by itself)" or, with the stricter rule,
+  "(all tables together)". It reads the setting from the run manifest; a folder written by an older kit
+  is checked all together, as it was protected.
 
 ## Before you share
 
@@ -440,7 +461,9 @@ uv run python make_share_bundle.py
 | `<file>.parquet not found ... run that notebook first` | run the notebooks in order (`run_all.py`) |
 | `Refusing to write ...: a count of 1-10 is shown` | a bug: report the table name only (do not edit the table by hand) |
 | `Refusing to write ...: identifier column(s)` | a bug: report the table name only |
-| `Cannot protect ...` | re-run every notebook in order; if it persists, report the table name only. In notebook 08 with `05b_outcome_status`: a bug fixed on 2026-12-28, so update the kit, then run `run_all.py` from the start (notebook 07 has to be run again too) |
+| `Cannot protect ...` | a kit from before 2026-12-28 (e.g. in notebook 08 with `05b_outcome_status`): update the kit, then run `run_all.py` from the start (earlier notebooks have to be run again too). With a newer kit: re-run every notebook in order; if it persists, report the table name only |
+| `protect_across_tables must be true or false` | write `true` or `false` in `config.json` without quotes |
+| D2: `different protect_across_tables settings` | the setting was changed after some notebooks had run: run `run_all.py` from the start |
 | `Data check failed ... occurs only in another letter case` | the value could not be read as the CLIF 2.1 spelling (letter case and spaces alone are handled automatically): fix the mCIDE mapping (e.g. `icu`, `Expired`) |
 | `Data check failed ... timestamp columns are stored differently` | fix the ETL, or see `allow_mixed_timestamp_storage` in the template (the tables of notebook 08 count too) |
 | `The analytic cohort has fewer than 11 patients` (notebook 01) | 01a–01g are written: read 01b to see where the encounters were lost (step 2: arrest codes and their present-on-admission flag), check `cohort_mode`, `arrest_poa_rule` and the diagnosis mapping, and tell the coordinating center before sending anything (D2 does not pass an incomplete run) |

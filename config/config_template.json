@@ -3,6 +3,7 @@
   "data_directory": "/path/to/your/CLIF-2.1/parquet/folder",
   "timezone": "America/Chicago",
   "allow_mixed_timestamp_storage": false,
+  "protect_across_tables": false,
   "cohort_mode": "ohca_icd",
   "map_exclude_name_regex": "\\bVENT",
 
@@ -29,6 +30,7 @@
   "_data_directory": "Full path of the folder on this computer that directly holds the clif_<table>.parquet files (CLIF 2.1, not in subfolders). The data are only read, never copied or changed. Synthetic-release names (clif_<table>_2.1_beta.parquet / _2.1_concept.parquet) are also recognised. On Windows, write the path with forward slashes (C:/CLIF/data) or doubled backslashes (C:\\CLIF\\data).",
   "_timezone": "Your site's local time zone, as an IANA name (e.g. America/New_York, America/Chicago, America/Los_Angeles). CLIF timestamps are stored in UTC. This zone is used to interpret any timestamp stored without a zone (reported in notebook 00b) and to report months and years in 00d.",
   "_allow_mixed_timestamp_storage": "Notebook 00 stops when the study's timestamp columns are stored differently (some with a time zone, some without; see 00b), because hours between them would be off by the UTC offset. Set to true only after checking that each column is right as stored, and tell the coordinating center.",
+  "_protect_across_tables": "Small cells. false = each shared table is protected by itself: no count of 1-10 is shown, and none can be worked out from that table alone, but one can often be worked out by putting several shared tables side by side. true = all shared tables are protected together, so that this is not possible either; more cells are hidden, and notebook 09 can take much longer. Set it to true if your site's rules on small counts ask for it, then run run_all.py from the start (see 'Privacy and small cells' in README.md).",
   "_cohort_mode": "'ohca_icd' = the study cohort (adults with a cardiac-arrest ICD code, an ED visit and an ICU stay). 'synthetic_standin' = development only, for the CLIF synthetic data set, which has no cardiac-arrest codes (ED visit + any vasopressor record, random sample of 3,000). Synthetic outputs go to output/synthetic_demo/ and are never study results.",
   "_map_exclude_name_regex": "MAP records (vital_category 'map') whose vital_name matches this case-insensitive regular expression are not blood pressure and are dropped. At some sites ventilator mean airway pressure is charted as 'map' with names starting 'VENT'; the default drops those. After the first run, check D1a_map_records_by_name.csv: if another name is clearly not blood pressure (values ~5-30), add it with |, e.g. '\\\\bVENT|PAW' (backslashes are doubled in this file). Tell the coordinating center what you changed.",
   "_time_zero_vital_lookback_min": "A vital sign charted up to this many minutes before the ED arrival time moves time zero to that vital sign (registration often lags arrival). Older vital signs do not move it. Used only with time_zero_rule 'ed_or_first_vital'.",

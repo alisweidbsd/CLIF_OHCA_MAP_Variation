@@ -40,8 +40,8 @@ def _():
 
     **Small cells.** The original rule (counts under 11 hidden; a row with any hidden cell is hidden
     whole; race / ethnicity levels checked against the column total), then the kit's
-    complementary-suppression check across this table and the earlier shared tables. Every hidden
-    cell shows "—".
+    complementary-suppression check of this table (with `protect_across_tables`, together with the
+    earlier shared tables). Every hidden cell shows "—".
 
     **Inputs.** `intermediate/cohort, comorbidities, hourly_nee .parquet` (01-03).
 
@@ -76,7 +76,8 @@ def _(cfg, cohort):
         _t[["Survivors", "NonSurvivors", "PValue"]] = HIDDEN
         _t.loc[_t["Variable"] == "Mortality, n (%)", "Overall"] = HIDDEN
         stop_note("04: fewer than 11 survivors or 11 deaths - the survivor / non-survivor columns are hidden.")
-    _p = protect_tables({"04a_table1_by_survival": _t}, context=published_tables(cfg, before="04"))
+    _p = protect_tables({"04a_table1_by_survival": _t}, context=published_tables(cfg, before="04"),
+                        across_tables=cfg.protect_across_tables)
     table1 = hide_whole_rows(_p["04a_table1_by_survival"])
     _written = [write_table(cfg, table1, "04a_table1_by_survival")]
     _written += save_figure(cfg, table1_figure(table1), "04b_table1")

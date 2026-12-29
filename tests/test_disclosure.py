@@ -1,10 +1,13 @@
 """Small-cell protection: the one-mark engine, the table specs, cross-notebook links (invented numbers)."""
 
+from functools import partial
+
 import pandas as pd
 import pytest
 
+from utils import outputs
 from utils.disclosure import Grid
-from utils.disclosure_specs import audit_tables, protect_tables
+from utils.disclosure_specs import audit_tables, protect_tables, table_units
 from utils.outputs import small_cell_violations
 from utils.tables import disposition_shared, hide_whole_rows, hourly_table, suppress_small_cells
 
@@ -614,24 +617,25 @@ def test_notebook_05_hides_its_72_h_counts_so_that_07b_and_figure_09m_keep_their
     assert a["Patients"].tolist() == ["932", "—", "—"]
 
 
-def _no_death_without_a_map_value(zeros: dict) -> dict:
+def _no_death_without_a_map_value(zeros: dict, protect=protect_tables) -> dict:
     """Notebooks 05, 07 and 08 in order at an invented site: 400 patients, 150 deaths; before 24 h 60 died and 6 were
     discharged alive (hidden). 14 patients have no MAP value in hours 0-24, 12 of them kept at 24 h, and none of the
-    14 died, so the MAP and NEE models of 07b have the same 90 deaths. zeros: what notebook 07 is told about 08b."""
+    14 died, so the MAP and NEE models of 07b have the same 90 deaths. zeros: what notebook 07 is told about 08b.
+    protect: how each notebook protects its tables (all tables together, unless given)."""
     lm = (24, 72)
     t = {"04a_table1_by_survival": _t1(400, 250, 150), "05a_survival_exclusions": _05a(400)}
-    t |= protect_tables({"05b_outcome_status": _05b(400, {24: (60, "—", 334), 72: (100, 40, 260), 168: (120, 110, 170),
-                                                          336: (135, 170, 95), 720: (150, 230, 20)})},
-                        public={"landmark_hours": lm, "kept_72": 260, "deaths_72": 50}, context=t)
+    t |= protect({"05b_outcome_status": _05b(400, {24: (60, "—", 334), 72: (100, 40, 260), 168: (120, 110, 170),
+                                                   336: (135, 170, 95), 720: (150, 230, 20)})},
+                 public={"landmark_hours": lm, "kept_72": 260, "deaths_72": 50}, context=t)
     b = pd.concat([_07b(24, 334, 90, 200), _07b(72, 260, 50, 190)], ignore_index=True)
     b.loc[[0, 1], "Patients"] = "322"                                    # the two MAP models at 24 h
     a = pd.concat([_07a(24, 334, 60, "—"), _07a(72, 260, 100, 40)], ignore_index=True)
-    t |= protect_tables({"07a_landmark_exclusions": a, "07b_cox_hazard_ratios": b},
-                        public={"landmark_hours": lm, **zeros}, context=t)
+    t |= protect({"07a_landmark_exclusions": a, "07b_cox_hazard_ratios": b},
+                 public={"landmark_hours": lm, **zeros}, context=t)
     cols = ["Overall", "Died", "Survived", "Home", "Facility or other", "Hospice"]
     n = [400, 150, 250, 180, 55, 15]
     missing = [f"{m} ({100 * m / k:.1f}%)" for m, k in zip([14, 0, 14, 14, 0, 0], n)]
-    t |= protect_tables({
+    t |= protect({
         "08a_characteristics_by_outcome_and_disposition": pd.DataFrame(
             [["N", *map(str, n), "", ""]], columns=["Variable", *cols, "P, died vs survived", "P, across the four groups"]),
         "08b_missingness": pd.DataFrame([["Hemodynamics, hours 0–24 after ED arrival", "Mean MAP (mmHg)", *missing]],
@@ -650,6 +654,45 @@ def test_notebook_07_is_told_the_zeros_08b_will_show():   # site report 2026-12-
     assert b["Deaths"].tolist() == ["—"] * 4 + ["50"] * 4
     assert b["Patients"].tolist() == ["322"] * 2 + ["334"] * 2 + ["260"] * 4          # still shown
     assert t["08b_missingness"].loc[0, "Died"] == "0 (0.0%)"
+
+
+def test_by_default_each_table_is_protected_by_itself():   # the same site; user decision 2026-12-28
+    by_itself = partial(outputs.protect_tables, across_tables=False)
+    t = _no_death_without_a_map_value({}, protect=by_itself)                          # no stop in notebook 08
+    b = t["07b_cox_hazard_ratios"]
+    assert b["Deaths"].tolist() == ["90"] * 4 + ["50"] * 4                            # nothing of 07b is hidden
+    assert b["Patients"].tolist() == ["322"] * 2 + ["334"] * 2 + ["260"] * 4
+    s24 = t["05b_outcome_status"].set_index(["Hours since time zero", "Status"])["Patients"][24]
+    assert s24["Discharged alive"] == "—" and (s24 == "—").sum() == 2                 # 05b hides one count next to its 6
+    assert not [line for unit in table_units(t) for line in audit_tables(unit)]
+    assert audit_tables(t)                       # side by side they do give small counts back: the README says so
+    strict = _no_death_without_a_map_value({"miss_map24_Died": 0}, protect=partial(outputs.protect_tables, across_tables=True))
+    assert not audit_tables(strict) and strict["07b_cox_hazard_ratios"]["Deaths"].tolist() == ["—"] * 4 + ["50"] * 4
+
+
+def test_the_data_check_tables_count_as_one_table():   # two columns of one CLIF table have the same number of rows
+    c00 = pd.DataFrame({"Table": ["medication_admin_continuous"] * 4, "Column": ["med_category"] * 3 + ["mar_action_group"],
+                        "Value": ["dobutamine", "epinephrine", "norepinephrine", "administered"],
+                        "Rows": ["—", "98", "732", "833"], "Used by this study": "yes"})
+    t = {"00a_file_check": pd.DataFrame({"Table": ["medication_admin_continuous"], "Rows": ["833"]}),
+         "00c_mcide_category_check": c00, "01b_cohort_funnel": _funnel()}
+    assert [list(u) for u in table_units(t)] == [["00a_file_check", "00c_mcide_category_check"], ["01b_cohort_funnel"]]
+    out = outputs.protect_tables(t, across_tables=False)                 # 833 - 98 - 732 = 3 dobutamine rows
+    assert (out["00c_mcide_category_check"]["Rows"].tolist()[:3]).count("—") == 2
+
+
+def test_08a_and_08b_count_as_one_table():
+    t = _no_death_without_a_map_value({}, protect=partial(outputs.protect_tables, across_tables=False))
+    a, b = "08a_characteristics_by_outcome_and_disposition", "08b_missingness"
+    assert [list(u) for u in table_units(t)] == [[n] for n in t if n[:3] not in ("08a", "08b")] + [[a, b]]
+    assert [list(u) for u in table_units({f"SITE_{n}": t[n] for n in (b, "05b_outcome_status", a)})] == [
+        [f"SITE_{b}", f"SITE_{a}"], ["SITE_05b_outcome_status"]]                      # as D2 reads them
+    # 08b's % are of 08a's N row: 3 of 150 deaths without a MAP value is hidden, and 14 - 11 = 3 needs a second cell
+    row = t[b].copy()
+    row.loc[0, ["Overall", "Died", "Survived"]] = ["14 (3.5%)", "—", "11 (4.4%)"]
+    assert audit_tables({a: t[a], b: row})
+    out = outputs.protect_tables({a: t[a], b: row}, across_tables=False)
+    assert not audit_tables(out) and (out[b].loc[0, ["Overall", "Died", "Survived"]] == "—").sum() == 2
 
 
 def test_the_zeros_told_to_notebook_07_are_those_of_08b():

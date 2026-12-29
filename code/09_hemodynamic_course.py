@@ -14,7 +14,15 @@ with app.setup:
     from utils.config import load_config
     from utils.figures import burden_vaso_figure, cif_figure, severity_forest, two_window_forest
     from utils.hemodynamics import hourly_nee
-    from utils.outputs import fmt_count, published_tables, save_figure, synthetic_banner, update_manifest, write_tables
+    from utils.outputs import (
+        fmt_count,
+        protect_side_by_side,
+        published_tables,
+        save_figure,
+        synthetic_banner,
+        update_manifest,
+        write_tables,
+    )
     from utils.survival import BASE_COVARIATES as LM_BASE_COVARIATES
     from utils.survival import cox_rows, landmark_frame, window_exposures
 
@@ -332,7 +340,9 @@ def _(cfg, context, tables, thr, written):
         "rule).")), "09m_burden_and_vasopressors_by_outcome")
     _sev = _t["09n_cox_hazard_ratios_severity_adjusted"]
     _lms = " or ".join(f"{_h} h" for _h in sorted(cfg.landmark_hours))
-    _figs += save_figure(cfg, severity_forest(_sev, base=context.get("07b_cox_hazard_ratios"), footnote=(
+    _drawn, _base = protect_side_by_side("09n_cox_hazard_ratios_severity_adjusted", _sev, "07b_cox_hazard_ratios",
+                                         context.get("07b_cox_hazard_ratios"), cfg.landmark_hours)   # "n of N"
+    _figs += save_figure(cfg, severity_forest(_drawn, base=_base, footnote=(
         f"Patients alive and in hospital at the landmark ({_lms} after {_tz}, time zero), followed to day "
         f"{cfg.cox_horizon_days}; discharged alive = event-free. Exposures measured over 0 h to the landmark. One exposure "
         "per model, adjusted for age, sex, Charlson score, % of hours with measured MAP, non-cardiovascular SOFA on day 1 "

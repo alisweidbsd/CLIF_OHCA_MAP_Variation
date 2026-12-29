@@ -9,8 +9,9 @@ cannot be worked out from the others all show the same em dash "—". Two differ
 a reader which hidden cells are 11 or more, and so narrow the range of the small ones.
 
 write_table() re-checks every table before writing and refuses a table that still shows a count of
-1-10. write_tables() first runs complementary suppression (utils/disclosure_specs.py) over all the
-tables a notebook writes. Figures are drawn from the protected tables, never from raw counts.
+1-10. write_tables() first runs complementary suppression (utils/disclosure_specs.py) over each
+table by itself or, with the setting protect_across_tables, over all shared tables together. Figures
+are drawn from the protected tables, never from raw counts.
 """
 
 from __future__ import annotations
@@ -139,20 +140,45 @@ def published_tables(cfg: StudyConfig, before: str | None = None, part: str = "m
 
 
 def protect_tables(tables: dict[str, pd.DataFrame], public: dict | None = None,
-                   context: dict[str, pd.DataFrame] | None = None) -> dict[str, pd.DataFrame]:
+                   context: dict[str, pd.DataFrame] | None = None, *, across_tables: bool) -> dict[str, pd.DataFrame]:
     """Complementary suppression over one notebook's tables (name -> table, names as written,
-    e.g. '04a_table1_by_survival'). context: tables already shared (published_tables()); they are
-    fixed, so only this notebook's cells are hidden. public: extra known numbers (e.g. landmark
-    hours). Use the returned tables for the files AND for any figure drawn from them."""
+    e.g. '04a_table1_by_survival'). across_tables (the setting protect_across_tables):
+      False - each table by itself (disclosure_specs.table_units); context and the counts in public are numbers of
+              other tables and are not used;
+      True  - this notebook's tables together with context, the tables already shared (published_tables()); they are
+              fixed, so only this notebook's cells are hidden. public: extra known numbers (e.g. landmark hours).
+    Use the returned tables for the files AND for any figure drawn from them."""
     from utils.disclosure_specs import protect_tables as _protect
+    from utils.disclosure_specs import table_units
 
-    return _protect(tables, public, context)
+    if across_tables:
+        return _protect(tables, public, context)
+    settings = {k: v for k, v in (public or {}).items() if k == "landmark_hours"}     # a study setting, not a count
+    protected = {}
+    for unit in table_units(tables):
+        protected |= _protect(unit, settings)
+    return {name: protected[name] for name in tables}
+
+
+def protect_side_by_side(name: str, table: pd.DataFrame, other_name: str, other: pd.DataFrame | None,
+                         landmark_hours) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """Two protected tables as ONE figure shows them (09o: 09n's counts 'of' 07b's): protected together whatever
+    the setting protect_across_tables, because a reader of the figure sees both ('700 of 706' gives the 6 left out).
+    Only cells of `table` are hidden (`other` is already shared); if that is not enough, the figure goes without
+    `other` (None). Returns (table, other) for the figure; the shared tables stay as they are."""
+    if other is None:
+        return table, None
+    try:
+        return protect_tables({name: table}, {"landmark_hours": landmark_hours}, {other_name: other},
+                              across_tables=True)[name], other
+    except ValueError:
+        return table, None
 
 
 def write_tables(cfg: StudyConfig, tables: dict[str, pd.DataFrame], public: dict | None = None,
                  context: dict[str, pd.DataFrame] | None = None) -> tuple[dict[str, pd.DataFrame], list[Path]]:
-    """protect_tables(), then write_table() for each table. Returns (protected tables, paths)."""
-    protected = protect_tables(tables, public, context)
+    """protect_tables() with the study's setting, then write_table() for each table. Returns (protected tables, paths)."""
+    protected = protect_tables(tables, public, context, across_tables=cfg.protect_across_tables)
     return protected, [write_table(cfg, df, name) for name, df in protected.items()]
 
 

@@ -29,8 +29,9 @@ adults with likely out-of-hospital cardiac arrest (OHCA), and how they relate to
 - **Models.** Landmark Cox models at 24 h and 72 h (07) and two-window Cox models with the 0–24 h and
   24–72 h exposures in one model (09e). The coordinating center pools the site hazard ratios of 07b and
   09e.
-- **Privacy.** Every shared count is 0 or 11 or more, and no count of 1–10 can be worked out by
-  combining the shared tables. Patient-level files never leave the site.
+- **Privacy.** Every shared count is 0 or 11 or more, and no count of 1–10 can be worked out from any
+  shared table by itself. Working one out by combining several tables is prevented only with the
+  setting `"protect_across_tables": true`. Patient-level files never leave the site.
 
 Full definitions: `README.md`, sections "Cohort" and "Key definitions".
 
@@ -147,8 +148,8 @@ definitions, inputs, outputs.
 |---|---|
 | A count of 1–10 is never written | `outputs.small_cell_violations` (every table, at write time) |
 | No ID column is ever written | `outputs.write_table` (`ID_COLUMN_NAMES`) |
-| No count of 1–10 can be worked out by combining tables, including the earlier notebooks' tables | `disclosure_specs.protect_tables(context=…)`; re-audited by D2 |
-| … also when two sums are linked through a hidden total (e.g. 01b first step and 05a valid, cohort hidden) | `Grid._linked_sums` (a hidden total replaced by its parts, up to twice) |
+| No count of 1–10 can be worked out from a table by itself (default), or by combining it with the other tables, the earlier notebooks' included (`"protect_across_tables": true`) | `outputs.protect_tables(across_tables=…)`, `disclosure_specs.table_units`; re-audited by D2 the same way |
+| … also when two sums are linked through a hidden total (combining tables: e.g. 01b first step and 05a valid, cohort hidden) | `Grid._linked_sums` (a hidden total replaced by its parts, up to twice) |
 | No stray file is shared unaudited (top of the bundle, nested `final_no_phi/`) | D2 `expand`, `stray_files` |
 | One mark ("—") for every hidden cell | `outputs.HIDDEN`, `disclosure.HIDDEN_MARK` |
 | Figures show only protected numbers | every figure function takes a protected table |
@@ -192,7 +193,9 @@ definitions, inputs, outputs.
    - the risk set at *L*;
    - censoring of patients discharged alive (they count as event-free to day 30);
    - the events-per-term rule.
-7. **Small cells.** Can you work out any count of 1–10 from the shared files? Try the funnel, the
+7. **Small cells.** Can you work out any count of 1–10 from one shared table (00a–00d count as one,
+   and so do 08a and 08b)? With `"protect_across_tables": true`, can you by combining several (the
+   examples below that name two tables)? Try the funnel, the
    exclusions, Table 1 (race / ethnicity blocks, yes / no rows), 07d / 07b, the disposition table,
    the 01d sources of time zero, and the 08a P values next to small groups (a withheld P value must read
    "—" like every hidden cell, never empty: an empty one would tell which hidden cells are small; D2 flags
@@ -267,7 +270,8 @@ definitions, inputs, outputs.
   every dose is charted in mcg/kg/min. Linking, the first-encounter rule and the weight conversion
   are tested by the unit tests, not by the synthetic run.
 - The hourly tables (06a, 06b) are protected by the cell rule only: they show no patient counts. Every
-  other table, record counts included, is also protected against counts worked out by combining tables.
+  other table, record counts included, is also protected against counts worked out from its other cells
+  (and, with `protect_across_tables`, from the other tables).
   05b is an outcome-status table, not a Kaplan-Meier table, so no numbers at risk are shared.
 - In a linked encounter, the ED arrival is the earliest ED row of any linked hospitalization
   (`first_location_time`), even if an earlier, separate ED visit was linked by mistake. Using the last

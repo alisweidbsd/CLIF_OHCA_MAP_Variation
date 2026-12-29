@@ -9,8 +9,9 @@ Order (each step reads what the earlier ones wrote):
                                                     Cox -> severity and characteristics -> hemodynamic course)
     code/D1_data_quality_checks.py                  how the MAP / NEE rules behave at this site
     code/D2_disclosure_audit.py   re-reads every shared CSV and SVG and prints any count of 1-10 that
-                                  is shown or could be worked out by subtraction (must print
-                                  "no shown or derivable counts of 1-10")
+                                  is shown or could be worked out from the rest of its table (from all
+                                  tables together with the setting protect_across_tables); must print
+                                  "no shown or derivable counts of 1-10"
 A full run first removes this site's shared files of the previous run in output/final_no_phi/
 (they are all written again) and moves any other file there (e.g. of another site prefix) to
 output/previous_runs/<time>/. Stops at the first notebook that fails, so later notebooks never run

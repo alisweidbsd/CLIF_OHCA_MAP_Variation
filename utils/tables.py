@@ -9,7 +9,7 @@ reviewed (docs known_issues #14):
   * ONE mark for every hidden cell (an em dash), so readers cannot tell which hidden counts are small;
   * hidden disposition rows are listed alphabetically (their size order would leak).
 The kit also runs its complementary-suppression engine (utils/disclosure_specs.py) over these tables
-together with the other tables of the same notebook, and the D2 audit re-checks the written files.
+(together with the other shared tables if protect_across_tables is set), and the D2 audit re-checks the files.
 """
 
 from __future__ import annotations

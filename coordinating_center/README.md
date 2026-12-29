@@ -21,7 +21,9 @@ This folder combines the aggregate folders that sites send back. Sites do not ru
    uv run python code/D2_disclosure_audit.py coordinating_center/site_outputs/SITEA
    ```
 
-   - It must print `✔ no shown or derivable counts of 1-10` for every part.
+   - It must print `✔ no shown or derivable counts of 1-10` for every part, followed by how that
+     site's tables were checked: `(each table by itself)`, so a count under 11 can often still be
+     worked out by putting several of them side by side, or `(all tables together)`.
    - It must print no `✖` line. A `✖` about file names means the site's files are not named
      `<SITE>_<code>_...`, and they would not be pooled either.
 3. Run `uv run python coordinating_center/pool_sites.py` (or `uv run marimo edit coordinating_center/pool_sites.py`).

@@ -122,6 +122,49 @@ def test_audit_fails_on_an_incomplete_run_or_two_site_prefixes(tmp_path, capsys)
     assert d2.main([main]) == 0                                         # a part folder audited on its own
 
 
+def test_audit_checks_the_tables_the_way_the_run_protected_them(tmp_path, capsys):   # user decision 2026-12-28
+    import json
+
+    import pandas as pd
+
+    from utils.tables import disposition_shared
+    d2 = _module(PROJECT_ROOT / "code" / "D2_disclosure_audit.py", "d2")
+    main, d1 = tmp_path / "00-07_main_study", tmp_path / "D1_data_quality"
+    for folder in (main, d1):
+        folder.mkdir()
+    # Invented: 400 patients, 5 of them without a MAP hour in 0-72 h. Neither table alone gives the 5; side by side they
+    # do (06c's total 400 - 05f's 395).
+    (main / "X_05f_analysis_subset_flow.csv").write_text(
+        "Step,Patients\nFinal analytic cohort,—\n  excluded: no MAP value in 0–72 h after time zero,—\n"
+        "  excluded: invalid survival time,0\nMAP/NEE/survival analysis subset,395\n", encoding="utf-8")
+    disposition_shared(pd.Series(["Expired"] * 150 + ["Home"] * 250)).to_csv(main / "X_06c_discharge_disposition.csv", index=False)
+    (d1 / "X_D1z_t.csv").write_text("Step,Patients\nA,20\nB,30\n")
+
+    def audit(first, later, in_d1):
+        """The audit after a run with this setting in notebook 00, in the later ones and in D1 (None: a kit from before
+        the setting, whose manifest does not name it)."""
+        for folder, values in ((main, [first] + [later] * 8), (d1, [in_d1])):
+            nbs = d2.EXPECTED_NOTEBOOKS[folder.name]
+            assert len(nbs) == len(values)
+            (folder / "X_run_manifest.json").write_text(json.dumps({
+                nb: {"files": [], "settings": {} if v is None else {"protect_across_tables": v, "landmark_hours": [24, 72]}}
+                for nb, v in zip(nbs, values)} | {nbs[0]: {
+                    "files": [f.name for f in folder.glob("*.csv")],
+                    "settings": {} if first is None else {"protect_across_tables": values[0]}}}))
+        return d2.main([tmp_path]), capsys.readouterr().out
+
+    code, out = audit(False, False, False)
+    assert code == 0 and out.count("no shown or derivable counts of 1-10 (each table by itself)") == 2
+    for setting in (True, None):                                       # older kits always protected them all together
+        code, out = audit(setting, setting, setting)
+        assert code == 1 and "[grid]" in out and "audited with the 2 main-study tables" in out
+    different = "different protect_across_tables settings"
+    code, out = audit(False, True, True)                               # changed half-way through the run
+    assert code == 1 and different in out and "[grid]" in out          # ... and read the strict way
+    code, out = audit(False, False, True)                              # changed before D1 only
+    assert code == 1 and different in out
+
+
 def test_audit_fails_on_identifier_columns_and_dates_but_not_years(tmp_path):
     d2 = _module(PROJECT_ROOT / "code" / "D2_disclosure_audit.py", "d2")
     import pandas as pd

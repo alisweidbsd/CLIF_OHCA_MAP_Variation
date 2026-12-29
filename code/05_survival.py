@@ -44,11 +44,12 @@ def _():
     later and are not affected.
 
     Survival by hypotension burden ("option B" of the original analysis) is in notebook 07 (07d): it uses the
-    same patients as the 72 h landmark MAP models, so the two are protected together.
+    same patients as the 72 h landmark MAP models.
 
     **Small cells.** The exclusion counts in 05a and every count of 05b are protected by complementary
-    suppression (utils/disclosure_specs.py), with 07a, 07b and 09g, which show the same patients: a hidden
-    count cannot be worked out from the totals or from the differences between time points.
+    suppression (utils/disclosure_specs.py): a hidden count cannot be worked out from the table's totals or
+    from the differences between its time points. With `protect_across_tables`, 07a, 07b and 09g, which show
+    the same patients, are protected with them.
 
     **Inputs.** `intermediate/cohort, time_zero, hourly_map .parquet` (01, 03).
 
@@ -112,7 +113,8 @@ def _(cfg, cohort, hmap, surv):
 
 @app.cell
 def _(cfg, exclusions, outcome_status, subset_flow, surv):
-    # One protection run over all three tables, with the earlier notebooks' shared tables as context.
+    # Each table is protected by itself. With protect_across_tables: one protection run over all three, with the
+    # earlier notebooks' shared tables as context and the counts in _later (both unused otherwise).
     # Figure 09m first: 07b will show the 72 h landmark's patients and their deaths by day 30 (09m's two outcome
     # groups). Given them now, the engine hides 05b's own 72 h counts when a small count needs it (e.g. 1-10
     # in-hospital deaths after day 30), instead of leaving notebook 07 no choice but to hide 07b's deaths and,
