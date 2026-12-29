@@ -69,6 +69,9 @@ in-hospital deaths among those kept at L (by day 30 and later, with and without 
 never negative, which the engine also uses (utils/disclosure.py).
 Each notebook protects its own tables with the tables of the earlier notebooks as fixed context
 (they are already written: `context`), and D2 re-audits each finished folder as one grid.
+Counts of a later table that an earlier notebook must allow for are passed to it (`public`): the 72 h counts of 07b
+to notebook 05, and the zeros of 08b's missing-MAP rows to notebook 07 (a zero is always shown, so notebook 08 could
+not hide it; site report, 2026-12-28).
 
 Scope: every table with counts, record counts included (user decision 2026-12-12: 00a-00d, 03a records,
 D1a and D1c-D1e are protected like the patient tables). Only the hourly tables (06a, 06b) keep the primary

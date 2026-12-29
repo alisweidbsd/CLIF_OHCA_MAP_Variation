@@ -330,7 +330,8 @@ coordinating center asks otherwise. "—" in the Config key column = fixed in th
   earlier notebooks' shared tables (e.g. the cohort size in 01b minus the other rows of 05a), also
   through a hidden total two tables share (01b's first-encounter count minus 05a's valid survival
   time, with the cohort size hidden in both). It then hides the fewest extra cells so that no count
-  of 1–10 can be worked out.
+  of 1–10 can be worked out. A notebook is told beforehand what a later one will show where that
+  matters: 05 the 72 h counts of 07b, and 07 the zeros of 08b's missing-MAP rows (a zero is always shown).
 - **Linked tables.** The patients kept at each landmark are one set of counts split by MAP hour (at
   72 h also MAP values in both windows), outcome and severity values, so 07b, 09e and 09n are linked
   cell by cell, also across the 24 h and 72 h landmarks; 08a and 08b are linked to them. Only relations
@@ -439,7 +440,7 @@ uv run python make_share_bundle.py
 | `<file>.parquet not found ... run that notebook first` | run the notebooks in order (`run_all.py`) |
 | `Refusing to write ...: a count of 1-10 is shown` | a bug: report the table name only (do not edit the table by hand) |
 | `Refusing to write ...: identifier column(s)` | a bug: report the table name only |
-| `Cannot protect ...` | re-run every notebook in order; if it persists, report the table name only |
+| `Cannot protect ...` | re-run every notebook in order; if it persists, report the table name only. In notebook 08 with `05b_outcome_status`: a bug fixed on 2026-12-28, so update the kit, then run `run_all.py` from the start (notebook 07 has to be run again too) |
 | `Data check failed ... occurs only in another letter case` | the value could not be read as the CLIF 2.1 spelling (letter case and spaces alone are handled automatically): fix the mCIDE mapping (e.g. `icu`, `Expired`) |
 | `Data check failed ... timestamp columns are stored differently` | fix the ETL, or see `allow_mixed_timestamp_storage` in the template (the tables of notebook 08 count too) |
 | `The analytic cohort has fewer than 11 patients` (notebook 01) | 01a–01g are written: read 01b to see where the encounters were lost (step 2: arrest codes and their present-on-admission flag), check `cohort_mode`, `arrest_poa_rule` and the diagnosis mapping, and tell the coordinating center before sending anything (D2 does not pass an incomplete run) |

@@ -612,3 +612,80 @@ def test_notebook_05_hides_its_72_h_counts_so_that_07b_and_figure_09m_keep_their
     at72 = s05[s05["Hours since time zero"].astype(str) == "72"].set_index("Status")["Patients"]
     assert at72["Died in hospital"] == "—" and at72["Still in hospital"] == "932"
     assert a["Patients"].tolist() == ["932", "—", "—"]
+
+
+def _no_death_without_a_map_value(zeros: dict) -> dict:
+    """Notebooks 05, 07 and 08 in order at an invented site: 400 patients, 150 deaths; before 24 h 60 died and 6 were
+    discharged alive (hidden). 14 patients have no MAP value in hours 0-24, 12 of them kept at 24 h, and none of the
+    14 died, so the MAP and NEE models of 07b have the same 90 deaths. zeros: what notebook 07 is told about 08b."""
+    lm = (24, 72)
+    t = {"04a_table1_by_survival": _t1(400, 250, 150), "05a_survival_exclusions": _05a(400)}
+    t |= protect_tables({"05b_outcome_status": _05b(400, {24: (60, "—", 334), 72: (100, 40, 260), 168: (120, 110, 170),
+                                                          336: (135, 170, 95), 720: (150, 230, 20)})},
+                        public={"landmark_hours": lm, "kept_72": 260, "deaths_72": 50}, context=t)
+    b = pd.concat([_07b(24, 334, 90, 200), _07b(72, 260, 50, 190)], ignore_index=True)
+    b.loc[[0, 1], "Patients"] = "322"                                    # the two MAP models at 24 h
+    a = pd.concat([_07a(24, 334, 60, "—"), _07a(72, 260, 100, 40)], ignore_index=True)
+    t |= protect_tables({"07a_landmark_exclusions": a, "07b_cox_hazard_ratios": b},
+                        public={"landmark_hours": lm, **zeros}, context=t)
+    cols = ["Overall", "Died", "Survived", "Home", "Facility or other", "Hospice"]
+    n = [400, 150, 250, 180, 55, 15]
+    missing = [f"{m} ({100 * m / k:.1f}%)" for m, k in zip([14, 0, 14, 14, 0, 0], n)]
+    t |= protect_tables({
+        "08a_characteristics_by_outcome_and_disposition": pd.DataFrame(
+            [["N", *map(str, n), "", ""]], columns=["Variable", *cols, "P, died vs survived", "P, across the four groups"]),
+        "08b_missingness": pd.DataFrame([["Hemodynamics, hours 0–24 after ED arrival", "Mean MAP (mmHg)", *missing]],
+                                        columns=["Section", "Value", *cols])}, context=t)
+    return t
+
+
+def test_notebook_07_is_told_the_zeros_08b_will_show():   # site report 2026-12-28: notebook 08 stopped
+    # 08b always shows a zero. Not told of it, 07 hides the 24 h deaths of the NEE models only; with the zero, the MAP
+    # models' 90 are the same deaths and give back 05b's 6 (150 deaths - 90 = 60 before 24 h; 400 - 334 - 60 = 6).
+    with pytest.raises(ValueError, match="Cannot protect .*05b_outcome_status"):
+        _no_death_without_a_map_value({})
+    t = _no_death_without_a_map_value({"miss_map24_Died": 0})
+    assert not audit_tables(t)
+    b = t["07b_cox_hazard_ratios"]
+    assert b["Deaths"].tolist() == ["—"] * 4 + ["50"] * 4
+    assert b["Patients"].tolist() == ["322"] * 2 + ["334"] * 2 + ["260"] * 4          # still shown
+    assert t["08b_missingness"].loc[0, "Died"] == "0 (0.0%)"
+
+
+def test_the_zeros_told_to_notebook_07_are_those_of_08b():
+    from utils.characteristics import MAP_ROWS_08B, missingness_table, patient_frame, row_spec, zero_map_missing
+    from utils.config import PROJECT_ROOT
+    from utils.disclosure_specs import D8_SHARED_MISSING
+    ids = [f"P{i:02d}" for i in range(40)]                               # the first 15 died
+    cohort = pd.DataFrame({"encounter_id": ids, "survived_to_discharge": [i >= 15 for i in range(40)],
+                           "discharge_category": ["Expired"] * 15 + ["Home"] * 25, "age_at_admission": 60.0,
+                           "sex_category": "Female"})
+    charlson = pd.DataFrame({"encounter_id": ids, "comorbidity_score_manual": 1})
+    nee = pd.DataFrame({"encounter_id": ids, "hour_bin": 0, "nee": 0.1})
+
+    def zeros(first_map_hour: dict) -> tuple[dict, dict]:
+        """(told to 07, shown as 0 in 08b); first_map_hour: patient number -> hour, None = no MAP value (others: 0)."""
+        h = {p: first_map_hour.get(i, 0) for i, p in enumerate(ids)}
+        hmap = pd.DataFrame([{"encounter_id": p, "hour_bin": x, "map_mean": 70.0} for p, x in h.items() if x is not None])
+        told = zero_map_missing(hmap, nee, cohort.set_index("encounter_id")["survived_to_discharge"], 65)
+        b = missingness_table(patient_frame(cohort, charlson, pd.DataFrame(index=ids), hmap, nee, 65), row_spec(65, 1))
+        shown = {}
+        for key in MAP_ROWS_08B:
+            sec, val = D8_SHARED_MISSING[key]
+            row = b[b["Section"].str.startswith(sec) & b["Value"].str.startswith(val)]
+            assert len(row) == 1
+            shown |= {f"{key}_{c}": 0 for c in ("Overall", "Died", "Survived") if row.iloc[0][c].startswith("0 ")}
+        return told, shown
+
+    every = {f"miss_map{h}_{c}": 0 for h in (24, 72) for c in ("Overall", "Died", "Survived")}
+    for first, expected in [
+        ({}, every),                                                     # everyone has an early MAP value
+        ({i: 30 for i in range(20, 32)}, {k: 0 for k in every if k not in ("miss_map24_Overall", "miss_map24_Survived")}),
+        ({i: None for i in range(20, 32)}, {"miss_map24_Died": 0, "miss_map72_Died": 0}),
+        ({3: None, 20: 30}, {"miss_map72_Survived": 0}),                 # 1 death without any: a count of 1-10, not a zero
+        ({i: 80 for i in range(40)}, {}),
+    ]:
+        told, shown = zeros(first)
+        assert told == shown == expected
+    nb = (PROJECT_ROOT / "code" / "07_cox_landmark.py").read_text(encoding="utf-8")
+    assert "_zeros = zero_map_missing(" in nb and "**_zeros}" in nb      # and notebook 07 passes them on

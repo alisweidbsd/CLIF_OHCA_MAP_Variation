@@ -87,6 +87,27 @@ def window_summary(hourly_map: pd.DataFrame, hourly_nee: pd.DataFrame, ids, star
     return out
 
 
+# Study-wide counts of utils/disclosure_specs.py (D8_SHARED_MISSING): hours of their "Mean MAP" row in 08b.
+MAP_ROWS_08B = {"miss_map24": (0, 24), "miss_map72": (0, 72)}
+
+
+def zero_map_missing(hourly_map: pd.DataFrame, hourly_nee: pd.DataFrame, survived: pd.Series,
+                     threshold: float) -> dict[str, int]:
+    """Which of 08b's counts of patients without a MAP value will be 0 (hours 0-24 and 0-72; Overall, Died,
+    Survived), under their study-wide names: {'miss_map24_Died': 0, ...}. A count above 0 is left out.
+    08b always shows a zero, so notebook 08 cannot hide it; notebook 07 has to know it beforehand (its `public`
+    counts). If no patient who died lacks an early MAP value, the MAP and NEE models of 07b have the same deaths:
+    hiding only one of the two numbers hides nothing (site report, 2026-12-28).
+    survived: survived_to_discharge of every cohort patient (index encounter_id)."""
+    alive = survived.set_axis(survived.index.astype(str)).astype(bool)
+    columns = {"Overall": pd.Series(True, index=alive.index), "Died": ~alive, "Survived": alive}
+    out = {}
+    for key, (start_h, end_h) in MAP_ROWS_08B.items():
+        missing = window_summary(hourly_map, hourly_nee, alive.index, start_h, end_h, threshold)["mean_map"].isna()
+        out |= {f"{key}_{c}": 0 for c, mask in columns.items() if not (missing & mask).any()}
+    return out
+
+
 # (column, label, kind, decimals); kind 'cont' = median [IQR], 'bin' = n (%). Sections are rows with
 # kind 'section'. Built by row_spec() so the lab list and threshold stay in one place.
 def row_spec(threshold: float, lookback_h: float, t0_label: str = "ED arrival") -> list[tuple]:
